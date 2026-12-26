@@ -27,3 +27,20 @@ BDS 更新はサーバーディレクトリを入れ替える。behavior_packs �
 ## BDS 自動更新の保留
 
 導入済みの behavior_packs / resource_packs にパックディレクトリが存在する場合、BDS更新を終了コード3で保留する。これはBDSとScript APIの互換性を未検証のまま更新しないための暫定措置。バックアップと互換性検証後に限り、保守作業時に `ALLOW_ADDON_BDS_UPDATE=1` を指定して明示解除する。アドオンの互換性を自動判定する機能ではない。
+
+## オフライン展開（実ファイルを入手した後）
+
+作者配布の `.mcaddon` をローカルで入手し、各アーカイブのSHA-256を計算する。
+
+```bash
+sha256sum Simmerfield.mcaddon Reelbrook.mcaddon
+python3 scripts/stage-addons.py \\
+  --archive Simmerfield.mcaddon --sha256 '<Simmerfield SHA-256>' \\
+  --archive Reelbrook.mcaddon --sha256 '<Reelbrook SHA-256>' \\
+  --output ./addon-staging
+python3 scripts/validate-addons.py ./addon-staging
+```
+
+出力先は**新規ディレクトリ限定**。既存ディレクトリを上書きしない。SHA-256が合わない場合やZipの危険なパス、重複UUID、不正manifestを検出した場合は中止する。これらはファイル構造の検査であり、ゲーム内の互換性確認ではない。
+
+**重要**: 本スクリプトは本番ワールドへの反映、サーバー停止、バックアップ、復元を実施しない。既存ワールドへの直接コピーは禁止。展開後はコピーしたテストワールドで手動検証する。
