@@ -44,3 +44,17 @@ python3 scripts/validate-addons.py ./addon-staging
 出力先は**新規ディレクトリ限定**。既存ディレクトリを上書きしない。SHA-256が合わない場合やZipの危険なパス、重複UUID、不正manifestを検出した場合は中止する。これらはファイル構造の検査であり、ゲーム内の互換性確認ではない。
 
 **重要**: 本スクリプトは本番ワールドへの反映、サーバー停止、バックアップ、復元を実施しない。既存ワールドへの直接コピーは禁止。展開後はコピーしたテストワールドで手動検証する。
+
+## オフライン・テストサーバーの作成
+
+**稼働中のサーバーを直接指定しないこと。** まず停止済みサーバーの独立したバックアップを用意し、アドオンを `stage-addons.py` で検証・展開する。次のコマンドはコピーから新規のテストサーバーディレクトリを作る。元のサーバーディレクトリには書き込まない。
+
+```bash
+python3 scripts/prepare-addon-test.py \\
+  --server ./offline-server-backup \\
+  --staged ./addon-staging \\
+  --world 'MyWorld' \\
+  --output ./isolated-addon-test-server
+```
+
+作成後は `isolated-addon-test-server/worlds/MyWorld/world_behavior_packs.json` と `world_resource_packs.json` を確認する。**テストサーバーは本番とは別ポート・別プロセスで起動する。** 本スクリプトはBDSを起動しない。停止・バックアップ・復元試験、ゲーム内検証は別工程。既存のパック登録があるワールドは安全のため拒否する。導入に失敗した場合は新規出力先を削除し、元のバックアップは保持する。
