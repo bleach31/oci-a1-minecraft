@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "status": "pending-verification",
+  "addons": [
+    {
+      "id": "simmerfield",
+      "name": "Simmerfield: Farming & Cooking",
+      "version": null,
+      "sha256": null,
+      "source_url": null,
+      "behavior_pack_uuid": null,
+      "resource_pack_uuid": null
+    },
+    {
+      "id": "reelbrook",
+      "name": "Reelbrook: Fishing & Aquariums",
+      "version": null,
+      "sha256": null,
+      "source_url": null,
+      "behavior_pack_uuid": null,
+      "resource_pack_uuid": null
+    }
+  ]
+}

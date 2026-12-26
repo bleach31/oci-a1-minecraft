@@ -91,7 +91,7 @@ if systemctl is-active --quiet minecraft.service; then
   systemctl stop minecraft.service
 fi
 
-for path in worlds server.properties allowlist.json permissions.json valid_known_packs.json; do
+for path in worlds behavior_packs resource_packs server.properties allowlist.json permissions.json valid_known_packs.json; do
   if [[ -e "${server_dir}/${path}" ]]; then
     cp -a "${server_dir}/${path}" "${staging}/"
   fi
