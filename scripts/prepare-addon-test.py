@@ -20,6 +20,8 @@ def load_validator():
 
 def prepare(source, staged, target, world):
     source, staged, target = (pathlib.Path(p).resolve() for p in (source, staged, target))
+    if source.is_symlink() or staged.is_symlink():
+        raise ValueError("source and staging roots must not be symbolic links")
     if not source.is_dir() or not staged.is_dir():
         raise ValueError("source server and staged pack directory must exist")
     if target.exists() or target.is_symlink():
@@ -31,6 +33,9 @@ def prepare(source, staged, target, world):
     world_dir = source / "worlds" / world
     if not world_dir.is_dir() or world_dir.is_symlink():
         raise ValueError("source world missing or symbolic link")
+    for item in staged.rglob("*"):
+        if item.is_symlink():
+            raise ValueError("symbolic links are not allowed in staged packs")
     packs = load_validator().inspect(staged)
     if not packs or not any(k == "behavior_packs" for k, _, _, _ in packs):
         raise ValueError("at least one behavior pack is required")
@@ -41,6 +46,11 @@ def prepare(source, staged, target, world):
         activation = world_dir / ACTIVATION[kind]
         if activation.exists() or activation.is_symlink():
             raise ValueError("source world already has pack activation; refusing to replace")
+    # Refuse symlinks in the copied world: writing activation through a link
+    # could otherwise escape the isolated output tree.
+    for item in world_dir.rglob("*"):
+        if item.is_symlink():
+            raise ValueError("symbolic links are not allowed in the selected world")
     # Source is never written. Copy the complete server to a new location to
     # preserve server settings, then modify only the copy.
     try:

@@ -60,3 +60,16 @@ class PrepareAddonTest(unittest.TestCase):
     def test_reject_world_traversal(self):
         with self.assertRaises(ValueError):
             mod.prepare(self.source, self.staged, self.target, "../MyWorld")
+
+    def test_reject_staged_nested_symlink(self):
+        pack = self.staged / "behavior_packs" / UID
+        (pack / "external").symlink_to(self.source / "worlds", target_is_directory=True)
+        with self.assertRaises(ValueError):
+            mod.prepare(self.source, self.staged, self.target, "MyWorld")
+        self.assertFalse(self.target.exists())
+
+    def test_reject_world_nested_symlink(self):
+        (self.source / "worlds" / "MyWorld" / "external").symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            mod.prepare(self.source, self.staged, self.target, "MyWorld")
+        self.assertFalse(self.target.exists())
