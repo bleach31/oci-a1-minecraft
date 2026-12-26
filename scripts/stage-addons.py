@@ -195,6 +195,33 @@ def read_packs(archive, budget=None):
             if any(e.filename.endswith("manifest.json") for e in entries):
                 raise ValueError("mixed nested and direct pack")
             return [extract_pack(read_bounded(z, e, MAX_ARCHIVE), budget) for e in nested]
+        # Folder-style .mcaddon: BP/RP as top-level folders, each with its
+        # own manifest.json (e.g. simmerfield_BP/manifest.json).
+        manifests = [e for e in entries
+                     if len(pathlib.PurePosixPath(e.filename).parts) == 2
+                     and pathlib.PurePosixPath(e.filename).name == "manifest.json"]
+        if len(manifests) > 1:
+            roots = [pathlib.PurePosixPath(e.filename).parts[0] for e in manifests]
+            if len(set(roots)) != len(roots):
+                raise ValueError("duplicate pack folder")
+            packs = []
+            for root in roots:
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w") as sub:
+                    for e in entries:
+                        parts = pathlib.PurePosixPath(e.filename).parts
+                        if parts and parts[0] == root:
+                            rel = "/".join(parts[1:])
+                            if rel:
+                                sub.writestr(rel + ("/" if e.is_dir() else ""),
+                                             b"" if e.is_dir() else read_bounded(z, e, e.file_size))
+                packs.append(extract_pack(buf.getvalue(), budget))
+            stray = [e.filename for e in entries
+                     if pathlib.PurePosixPath(e.filename).parts
+                     and pathlib.PurePosixPath(e.filename).parts[0] not in roots]
+            if stray:
+                raise ValueError(f"entries outside pack folders: {stray[:3]}")
+            return packs
     return [extract_pack(archive.read_bytes(), budget)]
 
 def sha256_of(path):

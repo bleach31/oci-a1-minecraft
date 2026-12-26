@@ -89,3 +89,20 @@ class VerifiedLockTests(unittest.TestCase):
             target = root / "staged"
             mod.stage([archive], target, [digest], lock)
             self.assertTrue((target / "behavior_packs" / "11111111-1111-1111-1111-111111111111").is_dir())
+
+
+class FolderStyleTests(unittest.TestCase):
+    def test_folder_style_mcaddon(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            archive = root / "folder.mcaddon"
+            def manifest(uid, typ, mod):
+                return json.dumps({"format_version": 2, "header": {"name": "x", "min_engine_version": [1, 20, 0], "uuid": uid, "version": [1, 0, 0]}, "modules": [{"type": typ, "uuid": mod, "version": [1, 0, 0]}]})
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("mypack_BP/manifest.json", manifest("11111111-1111-1111-1111-111111111111", "data", "33333333-3333-3333-3333-333333333333"))
+                z.writestr("mypack_BP/items/x.json", "{}")
+                z.writestr("mypack_RP/manifest.json", manifest("22222222-2222-2222-2222-222222222222", "resources", "44444444-4444-4444-4444-444444444444"))
+            target = root / "staged"
+            mod.stage([archive], target, [hashlib.sha256(archive.read_bytes()).hexdigest()])
+            self.assertTrue((target / "behavior_packs" / "11111111-1111-1111-1111-111111111111" / "items" / "x.json").exists())
+            self.assertTrue((target / "resource_packs" / "22222222-2222-2222-2222-222222222222" / "manifest.json").exists())
