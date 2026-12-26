@@ -83,7 +83,7 @@ def extract_pack(data, budget=None):
         if not isinstance(header.get("name"), str) or not header["name"].strip():
             raise ValueError("manifest header.name is required")
         mev = header.get("min_engine_version")
-        if mev is not None and (not isinstance(mev, list) or len(mev) != 3 or any(type(v) is not int or v < 0 for v in mev)):
+        if not isinstance(mev, list) or len(mev) != 3 or any(type(v) is not int or v < 0 for v in mev):
             raise ValueError("manifest min_engine_version must be [x, y, z]")
         modules = obj.get("modules", [])
         if not isinstance(modules, list) or not modules:

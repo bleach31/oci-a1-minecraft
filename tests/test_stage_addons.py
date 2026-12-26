@@ -15,7 +15,7 @@ spec.loader.exec_module(mod)
 def make_pack(uid, path="manifest.json"):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
-        z.writestr(path, json.dumps({"format_version":2,"header":{"name":"x","uuid":uid,"version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
+        z.writestr(path, json.dumps({"format_version":2,"header":{"name":"x","min_engine_version":[1,20,0],"uuid":uid,"version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
     return out.getvalue()
 
 class StageTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class StageTests(unittest.TestCase):
     def test_reject_traversal(self):
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
-            z.writestr("manifest.json", json.dumps({"format_version":2,"header":{"name":"x","uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
+            z.writestr("manifest.json", json.dumps({"format_version":2,"header":{"name":"x","min_engine_version":[1,20,0],"uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
             z.writestr("../escape", "x")
         with self.assertRaises(ValueError):
             mod.extract_pack(out.getvalue())
@@ -51,7 +51,7 @@ class StageTests(unittest.TestCase):
     def test_reject_symlink(self):
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
-            z.writestr("manifest.json", json.dumps({"format_version":2,"header":{"name":"x","uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
+            z.writestr("manifest.json", json.dumps({"format_version":2,"header":{"name":"x","min_engine_version":[1,20,0],"uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
             info = zipfile.ZipInfo("link")
             info.create_system = 3
             info.external_attr = (0o120777 << 16)

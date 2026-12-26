@@ -74,7 +74,7 @@ def inspect(root: pathlib.Path):
             if not isinstance(header.get("name"), str) or not header["name"].strip():
                 raise ValueError(f"manifest header.name is required: {manifest}")
             mev = header.get("min_engine_version")
-            if mev is not None and (not isinstance(mev, list) or len(mev) != 3 or any(type(v) is not int or v < 0 for v in mev)):
+            if not isinstance(mev, list) or len(mev) != 3 or any(type(v) is not int or v < 0 for v in mev):
                 raise ValueError(f"manifest min_engine_version must be [x, y, z]: {manifest}")
             modules = data.get("modules", [])
             if not isinstance(modules, list) or not modules:
