@@ -74,6 +74,22 @@ OCIのVCN Security List/NSGとOSファイアウォールは別レイヤーです
 Switchから任意サーバーへ接続する方法はクライアント側の制約を受けるため、現行環境と
 同じ接続方式で最終確認します。
 
+### Minecraftサービスのネットワーク権限
+
+`minecraft.service` の `RestrictAddressFamilies` には、Unixソケット、IPv4、IPv6に加えて
+`AF_NETLINK` を指定します。BDSによるルートnetlinkソケットの作成が確認されています。
+ルートnetlinkはLinuxのネットワークインターフェースや経路情報の取得などに使われます。
+
+調査時、Doorエラー発生中に `AF_NETLINK` の作成が `EAFNOSUPPORT` で繰り返し拒否され、
+サーバーの状態取得は成功する一方、参加要求には応答がありませんでした。許可設定の追加と
+再起動後は短時間の観測で拒否が見られず、Androidから参加できました。再起動だけでも
+一時的に復旧したことがあるため、この拒否とDoorエラーの因果関係は引き続き確認が必要です。
+
+`systemctl cat minecraft.service` でユニットとドロップインを確認でき、
+`systemctl show minecraft.service -p RestrictAddressFamilies` でsystemdに読み込まれた値を
+確認できます。ドロップインの設定がユニットの値を変更する場合があります。設定変更は
+サービスを再起動した後のプロセスに反映されます。
+
 ## 監視
 
 `minecraft-monitor.service` はsystemd journalの参加・退出行と `/proc` の負荷情報を
