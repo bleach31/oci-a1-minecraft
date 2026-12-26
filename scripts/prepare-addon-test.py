@@ -19,9 +19,11 @@ def load_validator():
 
 
 def prepare(source, staged, target, world):
-    source, staged, target = (pathlib.Path(p).resolve() for p in (source, staged, target))
-    if source.is_symlink() or staged.is_symlink():
+    # Check for symlinks before resolve(): a resolved path is never a symlink,
+    # so checking afterwards would silently accept linked roots.
+    if pathlib.Path(source).is_symlink() or pathlib.Path(staged).is_symlink():
         raise ValueError("source and staging roots must not be symbolic links")
+    source, staged, target = (pathlib.Path(p).resolve() for p in (source, staged, target))
     if not source.is_dir() or not staged.is_dir():
         raise ValueError("source server and staged pack directory must exist")
     if target.exists() or target.is_symlink():

@@ -65,15 +65,28 @@ if [[ ${current_version} == "${latest_version}" ]]; then
   exit 0
 fi
 
+# The official BDS archive ships Mojang's own packs (vanilla, chemistry,
+# experimental_*, ...) inside behavior_packs/ and resource_packs/. Only packs
+# staged by scripts/stage-addons.py -- directories named by pack UUID -- are
+# operator-installed add-ons. Vanilla packs must neither trigger the update
+# HOLD nor be copied over the new release's packs.
+uuid_re='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+list_custom_packs() {
+  local kind
+  for kind in behavior_packs resource_packs; do
+    if [[ -d "${server_dir}/${kind}" ]]; then
+      find "${server_dir}/${kind}" -mindepth 1 -maxdepth 1 -type d \
+        -regextype posix-extended -regex ".*/${uuid_re}" -print 2>/dev/null
+    fi
+  done
+}
+
 # Fail closed: a new BDS release can break Script API add-ons. Explicit override
 # is only for a separately verified, backed-up maintenance window.
-if [[ -d "${server_dir}/behavior_packs" || -d "${server_dir}/resource_packs" ]]; then
-  addon_count=$(find "${server_dir}/behavior_packs" "${server_dir}/resource_packs" \
-    -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
-  if [[ ${addon_count} -gt 0 && ${ALLOW_ADDON_BDS_UPDATE:-0} != 1 ]]; then
-    echo "BDS update HOLD: installed add-ons require compatibility review. Set ALLOW_ADDON_BDS_UPDATE=1 only after backup and verification." >&2
-    exit 3
-  fi
+addon_count=$(list_custom_packs | wc -l)
+if [[ ${addon_count} -gt 0 && ${ALLOW_ADDON_BDS_UPDATE:-0} != 1 ]]; then
+  echo "BDS update HOLD: installed add-ons require compatibility review. Set ALLOW_ADDON_BDS_UPDATE=1 only after backup and verification." >&2
+  exit 3
 fi
 
 archive=$(mktemp --suffix=.zip)
@@ -102,11 +115,20 @@ if systemctl is-active --quiet minecraft.service; then
   systemctl stop minecraft.service
 fi
 
-for path in worlds behavior_packs resource_packs server.properties allowlist.json permissions.json valid_known_packs.json; do
+for path in worlds server.properties allowlist.json permissions.json valid_known_packs.json; do
   if [[ -e "${server_dir}/${path}" ]]; then
     cp -a "${server_dir}/${path}" "${staging}/"
   fi
 done
+
+# Preserve only operator-installed (UUID-named) packs; the new release's own
+# vanilla packs stay untouched.
+while IFS= read -r pack_dir; do
+  kind=$(basename "$(dirname "${pack_dir}")")
+  mkdir -p "${staging}/${kind}"
+  rm -rf "${staging:?}/${kind}/$(basename "${pack_dir}")"
+  cp -a "${pack_dir}" "${staging}/${kind}/"
+done < <(list_custom_packs)
 
 mv "${server_dir}" "${rollback_dir}"
 mv "${staging}" "${server_dir}"
