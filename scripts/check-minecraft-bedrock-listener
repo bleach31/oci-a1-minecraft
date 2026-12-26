@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+port=${BDS_SIGNALING_PORT:-19132}
+port_hex=$(printf '%04X' "${port}")
+for attempt in {1..120}; do
+    if awk -v port=":${port_hex}" \
+        '$2 ~ port "$" && $4 == "0A" { found=1 } END { exit !found }' \
+        /proc/net/tcp /proc/net/tcp6; then
+        exit 0
+    fi
+    if [[ ${attempt} -lt 120 ]]; then
+        sleep 1
+    fi
+done
+
+echo "BDS did not open TCP port ${port} within 120 seconds." >&2
+exit 1

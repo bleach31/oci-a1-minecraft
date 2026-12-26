@@ -15,8 +15,14 @@ PUBLIC_IP=203.0.113.10 SERVER_NAME='Public Test Server' \
   "${repo_root}/scripts/render-server-properties.sh" \
   "${repo_root}/config/server.properties" "${rendered_properties}"
 grep -qx 'server-name=Public Test Server' "${rendered_properties}"
-[[ $(grep -c '^server-udp-ports=203\.0\.113\.10:32[0-9][0-9][0-9]:32[0-9][0-9][0-9]$' \
-  "${rendered_properties}") -eq 16 ]]
+grep -qx 'server-public-ip=203.0.113.10' "${rendered_properties}"
+grep -qx 'server-udp-ports=32000-32015' "${rendered_properties}"
+[[ $(grep -c '^server-udp-ports=' "${rendered_properties}") -eq 1 ]]
+! grep -q '^server-udp-ports=[0-9].*:' "${rendered_properties}"
+grep -Fq 'BOX64_DYNAREC_BIGBLOCK=0' "${repo_root}/systemd/minecraft.service"
+grep -Fq 'ExecStartPost=/usr/local/sbin/check-minecraft-bedrock-listener' \
+  "${repo_root}/systemd/minecraft.service"
+bash -n "${repo_root}/scripts/check-minecraft-bedrock-listener"
 PYTHONPATH="${repo_root}/monitor" python3 -m unittest discover \
   -s "${repo_root}/tests"
 

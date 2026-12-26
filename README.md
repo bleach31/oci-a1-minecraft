@@ -69,9 +69,9 @@ OCIのVCN Security ListまたはNSGでsignaling用の `19132/TCP` とgameplay用
 `32000-32015/UDP` を許可する作業は別途必要です。OS側のファイアウォールも
 利用している場合は同じポートを許可してください。
 
-BDS 1.26.52.3には `server-udp-ports` の範囲mappingを解析できない既知不具合
-（BDS-23126）があります。`install-bedrock.sh` は `PUBLIC_IP` から各UDPポートの
-単一mappingを生成します。範囲指定やカンマ区切りへまとめないでください。
+現行のBDSは `server-public-ip` に公開IPを設定し、`server-udp-ports` に
+`32000-32015` のようなUDP範囲を設定します。`install-bedrock.sh` がこの形式を生成するため、
+旧版のIP付き単一mapping形式は使用しません。
 
 ## 監視
 

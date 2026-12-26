@@ -69,9 +69,8 @@ BDSは `minecraft-update.timer` で日次更新します。更新処理はMinecr
 
 OCIのVCN Security List/NSGとOSファイアウォールは別レイヤーです。両方を確認します。
 現行BDSは `transport=nethernet` のみプレイヤー接続をサポートします。旧版のRakNet用
-`19132/UDP` pingは現行BDSの疎通確認には使用しません。BDS 1.26.52.3の
-`server-udp-ports` parserは範囲mappingとカンマ区切りを正しく処理しないため、
-パブリックIPと各UDPポートのmappingを1行ずつ設定します。
+`19132/UDP` pingは現行BDSの疎通確認には使用しません。公開IPは `server-public-ip` に
+分離し、`server-udp-ports=32000-32015` のようにゲームプレイ用UDPポートを範囲で設定します。
 Switchから任意サーバーへ接続する方法はクライアント側の制約を受けるため、現行環境と
 同じ接続方式で最終確認します。
 

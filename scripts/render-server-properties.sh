@@ -31,14 +31,14 @@ if [[ ${server_name} == *';'* || ${server_name} == *$'\n'* ]]; then
 fi
 
 awk -v name="${server_name}" -v ip="${public_ip}" \
-    -v start="${udp_port_start}" -v count="${udp_port_count}" '
+    -v start="${udp_port_start}" -v count="${udp_port_count}" \
+    '
     /^server-name=/ { print "server-name=" name; next }
+    /^server-public-ip=/ { next }
     /^server-udp-ports=/ { next }
     { print }
     END {
-        for (offset = 0; offset < count; offset++) {
-            port = start + offset
-            print "server-udp-ports=" ip ":" port ":" port
-        }
+        print "server-public-ip=" ip
+        print "server-udp-ports=" start "-" (start + count - 1)
     }
 ' "${input}" > "${output}"
