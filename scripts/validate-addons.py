@@ -50,13 +50,23 @@ def main():
     if args.world:
         if not args.world.is_dir():
             raise ValueError("test world directory must already exist")
-        for kind, filename in (("behavior_packs", "world_behavior_packs.json"), ("resource_packs", "world_resource_packs.json")):
-            target = args.world / filename
-            if target.exists():
-                raise ValueError(f"refusing to overwrite existing activation: {target}")
-            payload = [{"pack_id": uid, "version": version} for k, uid, version, _ in packs if k == kind]
-            target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-            print(f"created {target}")
+        filenames = ("world_behavior_packs.json", "world_resource_packs.json")
+        targets = [args.world / filename for filename in filenames]
+        # Preflight both outputs before writing either, preventing partial activation.
+        if any(target.exists() or target.is_symlink() for target in targets):
+            raise ValueError("refusing to overwrite existing activation")
+        written = []
+        try:
+            for kind, target in zip(("behavior_packs", "resource_packs"), targets):
+                payload = [{"pack_id": uid, "version": version} for k, uid, version, _ in packs if k == kind]
+                with target.open("x", encoding="utf-8") as output:
+                    output.write(json.dumps(payload, indent=2) + "\n")
+                written.append(target)
+                print(f"created {target}")
+        except BaseException:
+            for target in written:
+                target.unlink()
+            raise
 
 if __name__ == "__main__":
     try:
