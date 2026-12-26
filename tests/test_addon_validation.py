@@ -2,6 +2,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 from importlib.machinery import SourceFileLoader
 import importlib.util
 
@@ -36,3 +37,30 @@ class AddonValidationTests(unittest.TestCase):
             }))
             with self.assertRaises(ValueError):
                 module.inspect(pathlib.Path(tmp))
+
+    def test_activation_rolls_back_if_second_write_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            uid = "11111111-1111-1111-1111-111111111111"
+            pack = root / "staged" / "behavior_packs" / uid
+            pack.mkdir(parents=True)
+            (pack / "manifest.json").write_text(json.dumps({
+                "format_version": 2,
+                "header": {"name": "test", "min_engine_version": [1, 20, 0],
+                           "uuid": uid, "version": [1, 0, 0]},
+                "modules": [{"type": "data", "uuid": "33333333-3333-3333-3333-333333333333",
+                             "version": [1, 0, 0]}]
+            }))
+            world = root / "world"
+            world.mkdir()
+            actual_open = pathlib.Path.open
+            def fail_second(path, *args, **kwargs):
+                if path.name == "world_resource_packs.json":
+                    raise OSError("simulated disk failure")
+                return actual_open(path, *args, **kwargs)
+            with mock.patch.object(module.sys, "argv", ["validate-addons.py", str(root / "staged"), "--world", str(world)]):
+                with mock.patch.object(pathlib.Path, "open", autospec=True, side_effect=fail_second):
+                    with self.assertRaises(OSError):
+                        module.main()
+            self.assertFalse((world / "world_behavior_packs.json").exists())
+            self.assertFalse((world / "world_resource_packs.json").exists())

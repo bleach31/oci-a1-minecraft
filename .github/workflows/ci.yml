@@ -21,7 +21,7 @@ jobs:
       - name: Run project checks
         run: bash tests/check.sh
       - name: Compile addon tools
-        run: python3 -m py_compile scripts/stage-addons.py scripts/validate-addons.py
+        run: python3 -m py_compile scripts/stage-addons.py scripts/validate-addons.py scripts/prepare-addon-test.py
       - name: Verify addon lock metadata
         run: |
           python3 - <<'PY'
@@ -29,9 +29,14 @@ jobs:
           from pathlib import Path
           data = json.loads(Path("config/addons.lock.json").read_text())
           assert data["schema_version"] == 1
-          assert data["status"] != "verified", "Release compatibility must not be claimed without real archives"
+          assert data["status"] in ("pending-archive-verification", "verified")
           assert len(data["addons"]) == 2
           for addon in data["addons"]:
               assert addon["version"] and addon["source_url"]
-              assert addon["sha256"] is None, "Unexpected checksum: verify archive provenance"
+              if data["status"] == "verified":
+                  assert isinstance(addon.get("sha256"), str) and len(addon["sha256"]) == 64
+                  int(addon["sha256"], 16)
+                  assert addon.get("behavior_pack_uuid") or addon.get("resource_pack_uuid")
+              else:
+                  assert addon["sha256"] is None, "Unexpected checksum: verify archive provenance"
           PY

@@ -19,6 +19,8 @@ mkdir -p "${fixture}/server/behavior_packs/vanilla" \
   "${fixture}/server/resource_packs/vanilla" \
   "${fixture}/server/resource_packs/Reelbrook_RP" \
   "${fixture}/server/worlds/MyWorld/behavior_packs/WorldPack"
+# The sourced functions use this variable dynamically through eval.
+# shellcheck disable=SC2034
 server_dir="${fixture}/server"
 # shellcheck disable=SC1090
 eval "$(sed -n '/^is_vanilla_pack()/,/^}/p; /^list_custom_packs()/,/^}/p; /^count_world_packs()/,/^}/p' "${updater}")"

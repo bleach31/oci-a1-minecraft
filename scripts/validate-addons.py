@@ -184,9 +184,18 @@ def main():
                 raise ValueError(f"refusing to overwrite existing activation: {target}")
             payload = [{"pack_id": uid, "version": version} for k, uid, version, _ in packs if k == kind]
             plan.append((target, payload))
-        for target, payload in plan:
-            target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-            print(f"created {target}")
+        written = []
+        try:
+            for target, payload in plan:
+                # Exclusive create protects files added between preflight and write.
+                with target.open("x", encoding="utf-8") as stream:
+                    written.append(target)
+                    stream.write(json.dumps(payload, indent=2) + "\n")
+                print(f"created {target}")
+        except BaseException:
+            for target in written:
+                target.unlink()
+            raise
 
 if __name__ == "__main__":
     try:
