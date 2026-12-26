@@ -26,7 +26,7 @@ BDS 更新はサーバーディレクトリを入れ替える。公式アーカ�
 
 ## BDS 自動更新の保留
 
-導入済みの behavior_packs / resource_packs にパックディレクトリが存在する場合、BDS更新を終了コード3で保留する。これはBDSとScript APIの互換性を未検証のまま更新しないための暫定措置。バックアップと互換性検証後に限り、保守作業時に `ALLOW_ADDON_BDS_UPDATE=1` を指定して明示解除する。アドオンの互換性を自動判定する機能ではない。
+バニラ同梱パック（vanilla*、chemistry*、experimental_*、editor、server*_library）以外の追加パックが behavior_packs / resource_packs（名前付き含む）またはワールド内 behavior_packs / resource_packs に存在する場合、BDS更新を終了コード3で保留する。保持対象も同じ追加パックのみで、バニラは新版のものを使う。これはBDSとScript APIの互換性を未検証のまま更新しないための暫定措置。バックアップと互換性検証後に限り、保守作業時に `ALLOW_ADDON_BDS_UPDATE=1` を指定して明示解除する。アドオンの互換性を自動判定する機能ではない。
 
 ## オフライン展開（実ファイルを入手した後）
 
@@ -39,6 +39,7 @@ python3 scripts/stage-addons.py \\
   --archive Reelbrook.mcaddon --sha256 '<Reelbrook SHA-256>' \\
   --output ./addon-staging
 python3 scripts/validate-addons.py ./addon-staging
+# ロックが verified の場合は --lock config/addons.lock.json を付けると照合が強制される
 ```
 
 出力先は**新規ディレクトリ限定**。既存ディレクトリを上書きしない。SHA-256が合わない場合やZipの危険なパス、重複UUID、不正manifestを検出した場合は中止する。これらはファイル構造の検査であり、ゲーム内の互換性確認ではない。

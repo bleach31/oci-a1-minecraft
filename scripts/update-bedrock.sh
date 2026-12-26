@@ -65,26 +65,44 @@ if [[ ${current_version} == "${latest_version}" ]]; then
   exit 0
 fi
 
-# The official BDS archive ships Mojang's own packs (vanilla, chemistry,
-# experimental_*, ...) inside behavior_packs/ and resource_packs/. Only packs
-# staged by scripts/stage-addons.py -- directories named by pack UUID -- are
-# operator-installed add-ons. Vanilla packs must neither trigger the update
-# HOLD nor be copied over the new release's packs.
-uuid_re='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+# The official BDS archive ships Mojang's own packs (vanilla*, chemistry*,
+# experimental_*, editor, server*_library) inside behavior_packs/ and
+# resource_packs/. Everything else there is an operator-installed add-on,
+# whether UUID-named (staged) or named by hand. Vanilla packs must neither
+# trigger the update HOLD nor be copied over the new release's packs.
+is_vanilla_pack() {
+  case "$1" in
+    vanilla|vanilla_*|chemistry|chemistry_*|experimental_*|editor|server*_library) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 list_custom_packs() {
-  local kind
+  local kind pack_dir
   for kind in behavior_packs resource_packs; do
     if [[ -d "${server_dir}/${kind}" ]]; then
-      find "${server_dir}/${kind}" -mindepth 1 -maxdepth 1 -type d \
-        -regextype posix-extended -regex ".*/${uuid_re}" -print 2>/dev/null
+      while IFS= read -r pack_dir; do
+        if ! is_vanilla_pack "$(basename "${pack_dir}")"; then
+          printf '%s\n' "${pack_dir}"
+        fi
+      done < <(find "${server_dir}/${kind}" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null)
     fi
   done
+}
+# World-local packs ride along with worlds/, but they still gate the update:
+# a new BDS release can break them just like root-level add-ons.
+count_world_packs() {
+  find "${server_dir}/worlds" -mindepth 3 -maxdepth 3 -type d \
+    \( -path '*/behavior_packs/*' -o -path '*/resource_packs/*' \) 2>/dev/null | wc -l
 }
 
 # Fail closed: a new BDS release can break Script API add-ons. Explicit override
 # is only for a separately verified, backed-up maintenance window.
 addon_count=$(list_custom_packs | wc -l)
-if [[ ${addon_count} -gt 0 && ${ALLOW_ADDON_BDS_UPDATE:-0} != 1 ]]; then
+world_pack_count=0
+if [[ -d "${server_dir}/worlds" ]]; then
+  world_pack_count=$(count_world_packs)
+fi
+if [[ $((addon_count + world_pack_count)) -gt 0 && ${ALLOW_ADDON_BDS_UPDATE:-0} != 1 ]]; then
   echo "BDS update HOLD: installed add-ons require compatibility review. Set ALLOW_ADDON_BDS_UPDATE=1 only after backup and verification." >&2
   exit 3
 fi
@@ -121,7 +139,7 @@ for path in worlds server.properties allowlist.json permissions.json valid_known
   fi
 done
 
-# Preserve only operator-installed (UUID-named) packs; the new release's own
+# Preserve only operator-installed packs; the new release's own
 # vanilla packs stay untouched.
 while IFS= read -r pack_dir; do
   kind=$(basename "$(dirname "${pack_dir}")")

@@ -18,7 +18,7 @@ class AddonValidationTests(unittest.TestCase):
                 ("behavior_packs", "data", "11111111-1111-1111-1111-111111111111"),
                 ("resource_packs", "resources", "22222222-2222-2222-2222-222222222222"),
             ):
-                folder = root / kind / "example"
+                folder = root / kind / uid
                 folder.mkdir(parents=True)
                 (folder / "manifest.json").write_text(json.dumps({
                     "header": {"uuid": uid, "version": [1, 0, 1]},

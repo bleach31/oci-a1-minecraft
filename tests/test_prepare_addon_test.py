@@ -19,6 +19,8 @@ class PrepareAddonTest(unittest.TestCase):
         self.source = self.root / "server"
         (self.source / "worlds" / "MyWorld").mkdir(parents=True)
         (self.source / "worlds" / "MyWorld" / "level.dat").write_bytes(b"original")
+        (self.source / "server.properties").write_text(
+            "level-name=Bedrock level\nserver-port=19132\nserver-portv6=19133\n")
         self.staged = self.root / "staged"
         pack = self.staged / "behavior_packs" / UID
         pack.mkdir(parents=True)
@@ -34,6 +36,11 @@ class PrepareAddonTest(unittest.TestCase):
         self.assertEqual((self.source / "worlds" / "MyWorld" / "level.dat").read_bytes(), b"original")
         self.assertEqual(json.loads((self.target / "worlds" / "MyWorld" / "world_behavior_packs.json").read_text()), [{"pack_id": UID, "version": [1, 0, 0]}])
         self.assertEqual(json.loads((self.target / "worlds" / "MyWorld" / "world_resource_packs.json").read_text()), [])
+        props = (self.target / "server.properties").read_text()
+        self.assertIn("level-name=MyWorld", props)
+        self.assertIn("server-port=19142", props)
+        self.assertIn("server-portv6=19143", props)
+        self.assertIn("enable-lan-visibility=false", props)
         self.assertTrue((self.target / "behavior_packs" / UID / "manifest.json").exists())
 
     def test_reject_existing_target(self):

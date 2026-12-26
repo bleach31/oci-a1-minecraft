@@ -39,7 +39,11 @@ def extract_pack(data):
         manifest_path = pathlib.PurePosixPath(manifests[0].filename)
         prefix = manifest_path.parent
         obj = json.loads(z.read(manifests[0]).decode("utf-8-sig"))
+        if not isinstance(obj, dict):
+            raise ValueError("manifest must be a JSON object")
         header = obj.get("header", {})
+        if not isinstance(header, dict):
+            raise ValueError("manifest header must be an object")
         uid, version = header.get("uuid"), header.get("version")
         if not isinstance(uid, str) or not UUID.fullmatch(uid):
             raise ValueError("invalid pack UUID")
@@ -47,12 +51,15 @@ def extract_pack(data):
             raise ValueError("invalid pack version")
         modules = obj.get("modules", [])
         types = {m.get("type") for m in modules if isinstance(m, dict)}
-        if "data" in types:
+        if types & {"data", "script"}:
             kind = "behavior_packs"
         elif "resources" in types:
             kind = "resource_packs"
         else:
             raise ValueError("unsupported pack module type")
+        deps = obj.get("dependencies", [])
+        dep_uuids = [d["uuid"].lower() for d in deps
+                     if isinstance(d, dict) and isinstance(d.get("uuid"), str)]
         files = {}
         for e in entries:
             if e.is_dir():
@@ -68,7 +75,7 @@ def extract_pack(data):
             if path.as_posix() in files:
                 raise ValueError("duplicate filename")
             files[path.as_posix()] = z.read(e)
-        return kind, uid.lower(), version, files
+        return kind, uid.lower(), version, files, dep_uuids
 
 def read_packs(archive):
     if archive.stat().st_size > MAX_ARCHIVE:
@@ -82,7 +89,14 @@ def read_packs(archive):
             return [extract_pack(z.read(e)) for e in nested]
     return [extract_pack(archive.read_bytes())]
 
-def stage(archives, target, hashes):
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def stage(archives, target, hashes, lock=None):
     if target.exists():
         raise ValueError("staging target already exists")
     if len(archives) != len(hashes):
@@ -91,18 +105,27 @@ def stage(archives, target, hashes):
     for archive, expected in zip(archives, hashes):
         if not re.fullmatch(r"[a-fA-F0-9]{64}", expected):
             raise ValueError("invalid SHA-256")
-        actual = hashlib.sha256(archive.read_bytes()).hexdigest()
-        if actual.lower() != expected.lower():
+        if archive.stat().st_size > MAX_ARCHIVE:
+            raise ValueError("archive too large")
+        if sha256_of(archive) != expected.lower():
             raise ValueError(f"SHA-256 mismatch: {archive.name}")
         packs.extend(read_packs(archive))
+    if sum(len(c) for _, _, _, files, _ in packs for c in files.values()) > MAX_UNPACKED:
+        raise ValueError("combined unpacked size exceeds limit")
     uuids = [p[1] for p in packs]
     if len(uuids) != len(set(uuids)):
         raise ValueError("duplicate pack UUID")
     if not any(p[0] == "behavior_packs" for p in packs):
         raise ValueError("no behavior pack found")
+    for _, uid, _, _, dep_uuids in packs:
+        for dep in dep_uuids:
+            if dep not in uuids:
+                raise ValueError(f"pack {uid} depends on missing pack {dep}")
+    if lock is not None:
+        check_lock(lock, packs, hashes)
     target.mkdir(parents=True)
     try:
-        for kind, uid, version, files in packs:
+        for kind, uid, version, files, _ in packs:
             dest = target / kind / uid
             dest.mkdir(parents=True)
             for name, content in files.items():
@@ -114,13 +137,32 @@ def stage(archives, target, hashes):
         shutil.rmtree(target)
         raise
 
+def check_lock(lock_path, packs, hashes):
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    if lock.get("status") != "verified":
+        print("warning: addon lock is not verified; archive provenance is unconfirmed", file=sys.stderr)
+        return
+    locked_hashes = {a["sha256"].lower() for a in lock.get("addons", []) if a.get("sha256")}
+    for expected in hashes:
+        if expected.lower() not in locked_hashes:
+            raise ValueError("archive SHA-256 is not in the verified addon lock")
+    locked_uuids = set()
+    for addon in lock.get("addons", []):
+        for key in ("behavior_pack_uuid", "resource_pack_uuid"):
+            if addon.get(key):
+                locked_uuids.add(addon[key].lower())
+    for _, uid, _, _, _ in packs:
+        if uid not in locked_uuids:
+            raise ValueError(f"pack UUID {uid} is not in the verified addon lock")
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--archive", type=pathlib.Path, action="append", required=True)
     p.add_argument("--sha256", action="append", required=True)
     p.add_argument("--output", type=pathlib.Path, required=True)
+    p.add_argument("--lock", type=pathlib.Path, help="addons.lock.json; verified locks are enforced")
     a = p.parse_args()
-    stage(a.archive, a.output, a.sha256)
+    stage(a.archive, a.output, a.sha256, a.lock)
 
 if __name__ == "__main__":
     try:

@@ -15,27 +15,42 @@ def inspect(root: pathlib.Path):
         if not folder.is_dir():
             continue
         for path in sorted(folder.iterdir()):
+            if path.is_symlink():
+                raise ValueError(f"symbolic link pack rejected: {path}")
             if not path.is_dir():
-                continue
+                raise ValueError(f"unexpected non-directory entry in {kind}: {path.name}")
             manifest = path / "manifest.json"
             if not manifest.is_file():
                 raise ValueError(f"missing manifest: {manifest}")
             data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+            if not isinstance(data, dict):
+                raise ValueError(f"manifest must be a JSON object: {manifest}")
             header = data.get("header", {})
+            if not isinstance(header, dict):
+                raise ValueError(f"manifest header must be an object: {manifest}")
             uid, version = header.get("uuid"), header.get("version")
             if not isinstance(uid, str) or not UUID.fullmatch(uid):
                 raise ValueError(f"invalid UUID: {manifest}")
             if not isinstance(version, list) or len(version) != 3 or any(type(v) is not int or v < 0 for v in version):
                 raise ValueError(f"invalid version: {manifest}")
             modules = data.get("modules", [])
-            expected = "data" if kind == "behavior_packs" else "resources"
-            if not any(m.get("type") == expected for m in modules if isinstance(m, dict)):
-                raise ValueError(f"missing {expected} module: {manifest}")
-            found.append((kind, uid.lower(), version, path.name))
+            expected = {"data", "script"} if kind == "behavior_packs" else {"resources"}
+            if not any(m.get("type") in expected for m in modules if isinstance(m, dict)):
+                raise ValueError(f"missing {'/'.join(sorted(expected))} module: {manifest}")
+            if path.name.lower() != uid.lower():
+                raise ValueError(f"pack folder must be named by its UUID: {path} (manifest {uid})")
+            deps = data.get("dependencies", [])
+            dep_uuids = [d["uuid"].lower() for d in deps
+                         if isinstance(d, dict) and isinstance(d.get("uuid"), str)]
+            found.append((kind, uid.lower(), version, path.name, dep_uuids))
     ids = [x[1] for x in found]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate pack UUID")
-    return found
+    for kind, uid, version, name, dep_uuids in found:
+        for dep in dep_uuids:
+            if dep not in ids:
+                raise ValueError(f"pack {uid} depends on missing pack {dep}")
+    return [(k, u, v, n) for k, u, v, n, _ in found]
 
 def main():
     parser = argparse.ArgumentParser()

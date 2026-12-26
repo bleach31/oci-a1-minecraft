@@ -18,7 +18,7 @@ def load_validator():
     return module
 
 
-def prepare(source, staged, target, world):
+def prepare(source, staged, target, world, port=19142):
     # Check for symlinks before resolve(): a resolved path is never a symlink,
     # so checking afterwards would silently accept linked roots.
     if pathlib.Path(source).is_symlink() or pathlib.Path(staged).is_symlink():
@@ -48,15 +48,43 @@ def prepare(source, staged, target, world):
         activation = world_dir / ACTIVATION[kind]
         if activation.exists() or activation.is_symlink():
             raise ValueError("source world already has pack activation; refusing to replace")
-    # Refuse symlinks in the copied world: writing activation through a link
-    # could otherwise escape the isolated output tree.
-    for item in world_dir.rglob("*"):
+    # Refuse symlinks anywhere in the source tree: copytree(symlinks=True)
+    # would otherwise let activation/pack writes escape through a linked
+    # worlds/ or behavior_packs/ into the live server.
+    for item in source.rglob("*"):
         if item.is_symlink():
-            raise ValueError("symbolic links are not allowed in the selected world")
+            raise ValueError(f"symbolic links are not allowed in the source tree: {item}")
+    if not isinstance(port, int) or not 1024 <= port <= 65534:
+        raise ValueError("test port must be between 1024 and 65534")
+    if port in (19132, 19133):
+        raise ValueError("test port must differ from the production ports 19132/19133")
     # Source is never written. Copy the complete server to a new location to
     # preserve server settings, then modify only the copy.
     try:
-        shutil.copytree(source, target, symlinks=True)
+        shutil.copytree(source, target, symlinks=False)
+        # Point the copy at the test world on non-production ports, so the
+        # activated world is the one actually loaded and the live server's
+        # ports are never contended.
+        props = target / "server.properties"
+        if not props.is_file():
+            raise ValueError("source server.properties missing")
+        lines, seen = [], set()
+        for line in props.read_text(encoding="utf-8").splitlines():
+            key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+            if key == "level-name":
+                line, seen = f"level-name={world}", seen | {key}
+            elif key == "server-port":
+                line, seen = f"server-port={port}", seen | {key}
+            elif key == "server-portv6":
+                line, seen = f"server-portv6={port + 1}", seen | {key}
+            elif key == "enable-lan-visibility":
+                line, seen = "enable-lan-visibility=false", seen | {key}
+            lines.append(line)
+        for key, value in (("level-name", world), ("server-port", port),
+                           ("server-portv6", port + 1), ("enable-lan-visibility", "false")):
+            if key not in seen:
+                lines.append(f"{key}={value}")
+        props.write_text("\n".join(lines) + "\n", encoding="utf-8")
         for kind in KINDS:
             dst = target / kind
             dst.mkdir(exist_ok=True)
@@ -74,7 +102,7 @@ def prepare(source, staged, target, world):
             (target / "worlds" / world / ACTIVATION[kind]).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print("Prepared offline test server:", target)
         print("Test world:", world)
-        print("Run with a separate server port and no live service; no source files changed.")
+        print(f"level-name={world}, ports {port}/{port + 1}; no source files changed.")
     except BaseException:
         if target.exists():
             shutil.rmtree(target)
@@ -87,8 +115,9 @@ def main():
     parser.add_argument("--staged", type=pathlib.Path, required=True, help="validated addon staging directory")
     parser.add_argument("--output", type=pathlib.Path, required=True, help="NEW independent test server directory")
     parser.add_argument("--world", required=True, help="existing world directory name to copy")
+    parser.add_argument("--port", type=int, default=19142, help="test server IPv4 port (v6 is port+1); must differ from production 19132/19133")
     args = parser.parse_args()
-    prepare(args.server, args.staged, args.output, args.world)
+    prepare(args.server, args.staged, args.output, args.world, args.port)
 
 
 if __name__ == "__main__":
