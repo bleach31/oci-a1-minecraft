@@ -2,7 +2,9 @@
 
 ## 状態
 
-導入準備段階。**本番ワールドへの適用は未実施**。配布アーカイブのライセンス、SHA-256、manifest.json の UUID / version、BDS の互換性を検証するまで導入しない。
+Simmerfield 1.3.2 と Reelbrook 1.0.1 は、配布アーカイブのSHA-256、manifest.json の UUID / version、
+およびBDS実機での起動を確認済みです。PR1は既存ワールドをバックアップしたうえで本番へ適用済みです。
+本番ワールドや展開済みパックはGitには含めず、再適用・更新時も本書の検証手順を先に実施します。
 
 ## 導入前の確認
 
@@ -11,7 +13,7 @@
 3. BDS を停止して /opt/minecraft/server/worlds を含むサーバーディレクトリのバックアップを取る。復元試験も実施する。
 4. **コピーしたテストワールド**で、behavior_packs/ と resource_packs/ に manifest.json を含む各パックを展開する。world_behavior_packs.json / world_resource_packs.json には各 header.uuid と header.version を登録する。
 5. Android で接続し、作物・餌やり・産卵・釣り・水槽・連携料理・再起動後の永続化を確認する。
-6. 本番反映は別途承認を得て実施する。異常時は停止してバックアップを復元する。
+6. 本番反映は別途承認を得て実施する。PR1はこの手順に従って適用済みで、異常時は停止してバックアップを復元する。
 
 ## 自動更新との関係
 
