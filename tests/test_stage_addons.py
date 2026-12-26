@@ -74,6 +74,27 @@ class StageTests(unittest.TestCase):
             self.assertFalse(target.exists())
 
 class VerifiedLockTests(unittest.TestCase):
+    def test_repository_lock_is_accepted_by_staging(self):
+        lock_path = ROOT / "config" / "addons.lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        if lock["status"] == "pending-archive-verification":
+            self.skipTest("The repository lock is awaiting archive verification")
+        self.assertEqual(lock["status"], "verified")
+        packs = []
+        hashes = []
+        for addon in lock["addons"]:
+            hashes.append(addon["sha256"])
+            for key, version_key, kind in (
+                ("behavior_pack_uuid", "behavior_pack_version", "behavior_packs"),
+                ("resource_pack_uuid", "resource_pack_version", "resource_packs"),
+            ):
+                if addon.get(key):
+                    version = addon.get(version_key) or addon["version"]
+                    if isinstance(version, str):
+                        version = [int(part) for part in version.split(".")]
+                    packs.append((kind, addon[key].lower(), version, {}, [], [], []))
+        mod.check_lock(lock_path, packs, hashes)
+
     def test_verified_lock_happy_path(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)

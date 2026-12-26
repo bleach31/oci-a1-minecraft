@@ -18,7 +18,10 @@ grep -qx 'server-name=Public Test Server' "${rendered_properties}"
 grep -qx 'server-public-ip=203.0.113.10' "${rendered_properties}"
 grep -qx 'server-udp-ports=32000-32015' "${rendered_properties}"
 [[ $(grep -c '^server-udp-ports=' "${rendered_properties}") -eq 1 ]]
-! grep -q '^server-udp-ports=[0-9].*:' "${rendered_properties}"
+if grep -q '^server-udp-ports=[0-9].*:' "${rendered_properties}"; then
+  echo "server-udp-ports must not contain an address or port mapping" >&2
+  exit 1
+fi
 grep -Fq 'BOX64_DYNAREC_BIGBLOCK=0' "${repo_root}/systemd/minecraft.service"
 grep -Fq 'ExecStartPost=/usr/local/sbin/check-minecraft-bedrock-listener' \
   "${repo_root}/systemd/minecraft.service"
