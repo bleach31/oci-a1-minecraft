@@ -47,3 +47,28 @@ class StageTests(unittest.TestCase):
             z.writestr("../escape", "x")
         with self.assertRaises(ValueError):
             mod.extract_pack(out.getvalue())
+
+    def test_reject_symlink(self):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            z.writestr("manifest.json", json.dumps({"header":{"uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data"}]}))
+            info = zipfile.ZipInfo("link")
+            info.create_system = 3
+            info.external_attr = (0o120777 << 16)
+            z.writestr(info, "manifest.json")
+        with self.assertRaises(ValueError):
+            mod.extract_pack(out.getvalue())
+
+    def test_reject_duplicate_uuid(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            archive1 = root / "one.mcpack"
+            archive2 = root / "two.mcpack"
+            payload = make_pack("11111111-1111-1111-1111-111111111111")
+            archive1.write_bytes(payload)
+            archive2.write_bytes(payload)
+            target = root / "staged"
+            digest = hashlib.sha256(payload).hexdigest()
+            with self.assertRaises(ValueError):
+                mod.stage([archive1, archive2], target, [digest, digest])
+            self.assertFalse(target.exists())

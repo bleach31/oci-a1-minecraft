@@ -26,7 +26,7 @@ def safe_members(z):
         p = pathlib.PurePosixPath(e.filename)
         if not e.filename or p.is_absolute() or ".." in p.parts or "\\" in e.filename:
             raise ValueError(f"unsafe path: {e.filename!r}")
-        if (e.external_attr >> 16) & 0o170000 == 0o120000:
+        if ((e.external_attr >> 16) & 0o170000) == 0o120000:
             raise ValueError(f"symlink rejected: {e.filename}")
     return entries
 
@@ -63,7 +63,7 @@ def extract_pack(data):
                     path = path.relative_to(prefix)
                 except ValueError:
                     raise ValueError("file outside pack root")
-            if path.as_posix() in files:
+            if path.as_posix() == ".":\n                raise ValueError("invalid pack path")\n            if path.as_posix() in files:
                 raise ValueError("duplicate filename")
             files[path.as_posix()] = z.read(e)
         return kind, uid.lower(), version, files
