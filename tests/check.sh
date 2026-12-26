@@ -30,7 +30,7 @@ if command -v shellcheck >/dev/null 2>&1; then
   find "${repo_root}/scripts" "${repo_root}/tests" -maxdepth 1 \
     -type f -name '*.sh' -print0 \
     | sort -z \
-    | xargs -0 shellcheck
+    | xargs -0 shellcheck -x
 else
   echo "shellcheck is not installed; skipped."
 fi
