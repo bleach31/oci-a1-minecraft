@@ -12,7 +12,7 @@ if [[ $(uname -m) != "aarch64" ]]; then
 fi
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../config/versions.env
+# shellcheck source=config/versions.env
 source "${repo_root}/config/versions.env"
 
 apt-get update
