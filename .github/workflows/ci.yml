@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feature/bedrock-addons]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Unit, archive security and shell checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install static analysis tools
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Run project checks
+        run: bash tests/check.sh
+      - name: Compile addon tools
+        run: python3 -m py_compile scripts/stage-addons.py scripts/validate-addons.py
+      - name: Verify addon lock metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("config/addons.lock.json").read_text())
+          assert data["schema_version"] == 1
+          assert data["status"] != "verified", "Release compatibility must not be claimed without real archives"
+          assert len(data["addons"]) == 2
+          for addon in data["addons"]:
+              assert addon["version"] and addon["source_url"]
+              assert addon["sha256"] is None, "Unexpected checksum: verify archive provenance"
+          PY
