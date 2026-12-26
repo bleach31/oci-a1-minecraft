@@ -35,4 +35,6 @@ else
   echo "shellcheck is not installed; skipped."
 fi
 
+"${repo_root}/tests/test-addon-update-preservation.sh"
+"${repo_root}/tests/test-addon-update-gate.sh"
 echo "Checks passed."

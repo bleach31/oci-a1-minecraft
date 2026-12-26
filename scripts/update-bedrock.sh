@@ -65,6 +65,17 @@ if [[ ${current_version} == "${latest_version}" ]]; then
   exit 0
 fi
 
+# Fail closed: a new BDS release can break Script API add-ons. Explicit override
+# is only for a separately verified, backed-up maintenance window.
+if [[ -d "${server_dir}/behavior_packs" || -d "${server_dir}/resource_packs" ]]; then
+  addon_count=$(find "${server_dir}/behavior_packs" "${server_dir}/resource_packs" \
+    -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+  if [[ ${addon_count} -gt 0 && ${ALLOW_ADDON_BDS_UPDATE:-0} != 1 ]]; then
+    echo "BDS update HOLD: installed add-ons require compatibility review. Set ALLOW_ADDON_BDS_UPDATE=1 only after backup and verification." >&2
+    exit 3
+  fi
+fi
+
 archive=$(mktemp --suffix=.zip)
 staging=$(mktemp -d "${install_root}/server.next.XXXXXX")
 timestamp=$(date -u +%Y%m%dT%H%M%SZ)
