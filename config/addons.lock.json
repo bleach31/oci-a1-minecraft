@@ -10,7 +10,9 @@
       "source_url": "https://www.curseforge.com/minecraft-bedrock/addons/simmerfield-farming-cooking",
       "sha256": null,
       "behavior_pack_uuid": null,
-      "resource_pack_uuid": null
+      "resource_pack_uuid": null,
+      "behavior_pack_version": null,
+      "resource_pack_version": null
     },
     {
       "id": "reelbrook",
@@ -20,7 +22,9 @@
       "source_url": "https://www.curseforge.com/minecraft-bedrock/addons/reelbrook-fishing-aquariums",
       "sha256": null,
       "behavior_pack_uuid": null,
-      "resource_pack_uuid": null
+      "resource_pack_uuid": null,
+      "behavior_pack_version": null,
+      "resource_pack_version": null
     }
   ]
 }

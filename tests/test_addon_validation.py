@@ -21,8 +21,8 @@ class AddonValidationTests(unittest.TestCase):
                 folder = root / kind / uid
                 folder.mkdir(parents=True)
                 (folder / "manifest.json").write_text(json.dumps({
-                    "header": {"uuid": uid, "version": [1, 0, 1]},
-                    "modules": [{"type": typ}]
+                    "format_version": 2, "header": {"name": "x", "uuid": uid, "version": [1, 0, 1]},
+                    "modules": [{"type": typ, "uuid": "33333333-3333-3333-3333-333333333333" if typ == "data" else "44444444-4444-4444-4444-444444444444", "version": [1, 0, 0]}]
                 }))
             self.assertEqual(len(module.inspect(root)), 2)
 
@@ -31,8 +31,8 @@ class AddonValidationTests(unittest.TestCase):
             folder = pathlib.Path(tmp) / "behavior_packs" / "bad"
             folder.mkdir(parents=True)
             (folder / "manifest.json").write_text(json.dumps({
-                "header": {"uuid": "invalid", "version": [1, 0, 0]},
-                "modules": [{"type": "data"}]
+                "format_version": 2, "header": {"name": "x", "uuid": "invalid", "version": [1, 0, 0]},
+                "modules": [{"type": "data", "uuid": "33333333-3333-3333-3333-333333333333", "version": [1, 0, 0]}]
             }))
             with self.assertRaises(ValueError):
                 module.inspect(pathlib.Path(tmp))

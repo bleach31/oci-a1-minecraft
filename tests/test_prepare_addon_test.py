@@ -25,8 +25,8 @@ class PrepareAddonTest(unittest.TestCase):
         pack = self.staged / "behavior_packs" / UID
         pack.mkdir(parents=True)
         (pack / "manifest.json").write_text(json.dumps({
-            "header": {"uuid": UID, "version": [1, 0, 0]},
-            "modules": [{"type": "data"}]
+            "format_version": 2, "header": {"name": "x", "uuid": UID, "version": [1, 0, 0]},
+            "modules": [{"type": "data", "uuid": "66666666-6666-6666-6666-666666666666", "version": [1, 0, 0]}]
         }))
         self.target = self.root / "test-server"
 

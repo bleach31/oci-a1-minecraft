@@ -15,7 +15,7 @@
 
 ## 自動更新との関係
 
-BDS 更新はサーバーディレクトリを入れ替える。公式アーカイブ同梱のバニラパック（vanilla 等）は新版のものを使うため保持せず、`stage-addons.py` で展開した UUID 名の追加パックだけを保持する。**これだけで BDS とアドオンの API 互換性は保証されない**。互換性の自動判定は未実装で、追加パックがある場合は更新を保留する（次節）。
+BDS 更新はサーバーディレクトリを入れ替える。公式アーカイブ同梱のバニラパック（vanilla 等）は新版のものを使うため保持せず、バニラ同梱以外の追加パック（名前付き・リンク・直下ファイル含む）だけを保持する。**これだけで BDS とアドオンの API 互換性は保証されない**。互換性の自動判定は未実装で、追加パックがある場合は更新を保留する（次節）。
 
 ## 2026-12-26 配布元確認
 
@@ -26,7 +26,7 @@ BDS 更新はサーバーディレクトリを入れ替える。公式アーカ�
 
 ## BDS 自動更新の保留
 
-バニラ同梱パック（vanilla*、chemistry*、experimental_*、editor、server*_library）以外の追加パックが behavior_packs / resource_packs（名前付き含む）またはワールド内 behavior_packs / resource_packs に存在する場合、BDS更新を終了コード3で保留する。保持対象も同じ追加パックのみで、バニラは新版のものを使う。これはBDSとScript APIの互換性を未検証のまま更新しないための暫定措置。バックアップと互換性検証後に限り、保守作業時に `ALLOW_ADDON_BDS_UPDATE=1` を指定して明示解除する。アドオンの互換性を自動判定する機能ではない。
+バニラ同梱パック（既知の正確な名前のみ。将来の新バニラ名は追加パック扱いで保留になる安全側）以外の追加パックが behavior_packs / resource_packs（名前付き含む）またはワールド内 behavior_packs / resource_packs に存在する場合、BDS更新を終了コード3で保留する。保持対象も同じ追加パックのみで、バニラは新版のものを使う。これはBDSとScript APIの互換性を未検証のまま更新しないための暫定措置。バックアップと互換性検証後に限り、保守作業時に `ALLOW_ADDON_BDS_UPDATE=1` を指定して明示解除する。アドオンの互換性を自動判定する機能ではない。
 
 ## オフライン展開（実ファイルを入手した後）
 
@@ -34,13 +34,15 @@ BDS 更新はサーバーディレクトリを入れ替える。公式アーカ�
 
 ```bash
 sha256sum Simmerfield.mcaddon Reelbrook.mcaddon
-python3 scripts/stage-addons.py \\
-  --archive Simmerfield.mcaddon --sha256 '<Simmerfield SHA-256>' \\
-  --archive Reelbrook.mcaddon --sha256 '<Reelbrook SHA-256>' \\
+python3 scripts/stage-addons.py \
+  --archive Simmerfield.mcaddon --sha256 '<Simmerfield SHA-256>' \
+  --archive Reelbrook.mcaddon --sha256 '<Reelbrook SHA-256>' \
+  --lock config/addons.lock.json \
   --output ./addon-staging
 python3 scripts/validate-addons.py ./addon-staging
-# ロックが verified の場合は --lock config/addons.lock.json を付けると照合が強制される
 ```
+
+ロックを verified にする際は sha256 と両UUIDに加え、manifest versionがアドオンversionと異なる場合は behavior_pack_version / resource_pack_version に実パックの版を記録する。
 
 出力先は**新規ディレクトリ限定**。既存ディレクトリを上書きしない。SHA-256が合わない場合やZipの危険なパス、重複UUID、不正manifestを検出した場合は中止する。これらはファイル構造の検査であり、ゲーム内の互換性確認ではない。
 
@@ -51,10 +53,10 @@ python3 scripts/validate-addons.py ./addon-staging
 **稼働中のサーバーを直接指定しないこと。** まず停止済みサーバーの独立したバックアップを用意し、アドオンを `stage-addons.py` で検証・展開する。次のコマンドはコピーから新規のテストサーバーディレクトリを作る。元のサーバーディレクトリには書き込まない。
 
 ```bash
-python3 scripts/prepare-addon-test.py \\
-  --server ./offline-server-backup \\
-  --staged ./addon-staging \\
-  --world 'MyWorld' \\
+python3 scripts/prepare-addon-test.py \
+  --server ./offline-server-backup \
+  --staged ./addon-staging \
+  --world 'MyWorld' \
   --output ./isolated-addon-test-server
 ```
 

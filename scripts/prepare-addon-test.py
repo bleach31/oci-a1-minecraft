@@ -21,8 +21,9 @@ def load_validator():
 def prepare(source, staged, target, world, port=19142):
     # Check for symlinks before resolve(): a resolved path is never a symlink,
     # so checking afterwards would silently accept linked roots.
-    if pathlib.Path(source).is_symlink() or pathlib.Path(staged).is_symlink():
-        raise ValueError("source and staging roots must not be symbolic links")
+    if (pathlib.Path(source).is_symlink() or pathlib.Path(staged).is_symlink()
+            or pathlib.Path(target).is_symlink()):
+        raise ValueError("source, staging and target roots must not be symbolic links")
     source, staged, target = (pathlib.Path(p).resolve() for p in (source, staged, target))
     if not source.is_dir() or not staged.is_dir():
         raise ValueError("source server and staged pack directory must exist")
@@ -30,7 +31,9 @@ def prepare(source, staged, target, world, port=19142):
         raise ValueError("target must be a new path")
     if target == source or target == staged or source in target.parents or staged in target.parents:
         raise ValueError("target must be outside source and staging trees")
-    if not world or pathlib.Path(world).name != world or world in (".", ".."):
+    if (not world or pathlib.Path(world).name != world or world in (".", "..")
+            or any(c in world for c in "\n\r;=\t\\/:*?\"<>|") or any(ord(c) < 32 for c in world)
+            or world != world.strip()):
         raise ValueError("world must be a single directory name")
     world_dir = source / "worlds" / world
     if not world_dir.is_dir() or world_dir.is_symlink():
@@ -39,9 +42,30 @@ def prepare(source, staged, target, world, port=19142):
         if item.is_symlink():
             raise ValueError("symbolic links are not allowed in staged packs")
     packs = load_validator().inspect(staged)
+    staged_uuids = {uid for _, uid, _, _ in packs}
+    for kind in KINDS:
+        kind_dir = source / kind
+        if kind_dir.is_dir():
+            for entry in kind_dir.iterdir():
+                if entry.name.lower() in staged_uuids:
+                    raise ValueError(f"source already contains staged pack: {entry}")
+                manifest = entry / "manifest.json"
+                if entry.is_dir() and manifest.is_file():
+                    if manifest.stat().st_size > 16 * 1024 * 1024:
+                        raise ValueError(f"source pack manifest too large: {manifest}")
+                    try:
+                        existing = json.loads(manifest.read_text(encoding="utf-8-sig"))
+                        existing_uuid = str(existing.get("header", {}).get("uuid", "")).lower()
+                    except (ValueError, AttributeError, RecursionError):
+                        existing_uuid = ""
+                    if existing_uuid in staged_uuids:
+                        raise ValueError(f"source already contains staged pack UUID: {entry}")
     if not packs or not any(k == "behavior_packs" for k, _, _, _ in packs):
         raise ValueError("at least one behavior pack is required")
     for kind in KINDS:
+        world_packs = world_dir / kind
+        if world_packs.is_dir() and any(world_packs.iterdir()):
+            raise ValueError("source world already contains world-local packs; refusing")
         for item in (staged / kind).iterdir() if (staged / kind).exists() else ():
             if item.is_symlink():
                 raise ValueError("symbolic links are not allowed in staged packs")
@@ -56,7 +80,7 @@ def prepare(source, staged, target, world, port=19142):
             raise ValueError(f"symbolic links are not allowed in the source tree: {item}")
     if not isinstance(port, int) or not 1024 <= port <= 65534:
         raise ValueError("test port must be between 1024 and 65534")
-    if port in (19132, 19133):
+    if port in (19131, 19132, 19133):
         raise ValueError("test port must differ from the production ports 19132/19133")
     # Source is never written. Copy the complete server to a new location to
     # preserve server settings, then modify only the copy.
@@ -69,7 +93,7 @@ def prepare(source, staged, target, world, port=19142):
         if not props.is_file():
             raise ValueError("source server.properties missing")
         lines, seen = [], set()
-        for line in props.read_text(encoding="utf-8").splitlines():
+        for line in props.read_text(encoding="utf-8-sig").splitlines():
             key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
             if key == "level-name":
                 line, seen = f"level-name={world}", seen | {key}
@@ -77,6 +101,8 @@ def prepare(source, staged, target, world, port=19142):
                 line, seen = f"server-port={port}", seen | {key}
             elif key == "server-portv6":
                 line, seen = f"server-portv6={port + 1}", seen | {key}
+            elif key == "server-udp-ports":
+                continue
             elif key == "enable-lan-visibility":
                 line, seen = "enable-lan-visibility=false", seen | {key}
             lines.append(line)
@@ -123,6 +149,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, json.JSONDecodeError) as exc:
+    except (ValueError, OSError, json.JSONDecodeError, RecursionError) as exc:
         print("test-world preparation failed:", exc, file=sys.stderr)
         sys.exit(1)

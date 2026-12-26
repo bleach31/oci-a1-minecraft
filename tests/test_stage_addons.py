@@ -15,7 +15,7 @@ spec.loader.exec_module(mod)
 def make_pack(uid, path="manifest.json"):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
-        z.writestr(path, json.dumps({"header":{"uuid":uid,"version":[1,0,0]},"modules":[{"type":"data"}]}))
+        z.writestr(path, json.dumps({"format_version":2,"header":{"name":"x","uuid":uid,"version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
     return out.getvalue()
 
 class StageTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class StageTests(unittest.TestCase):
     def test_reject_traversal(self):
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
-            z.writestr("manifest.json", json.dumps({"header":{"uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data"}]}))
+            z.writestr("manifest.json", json.dumps({"format_version":2,"header":{"name":"x","uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
             z.writestr("../escape", "x")
         with self.assertRaises(ValueError):
             mod.extract_pack(out.getvalue())
@@ -51,7 +51,7 @@ class StageTests(unittest.TestCase):
     def test_reject_symlink(self):
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
-            z.writestr("manifest.json", json.dumps({"header":{"uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data"}]}))
+            z.writestr("manifest.json", json.dumps({"format_version":2,"header":{"name":"x","uuid":"11111111-1111-1111-1111-111111111111","version":[1,0,0]},"modules":[{"type":"data","uuid":"55555555-5555-5555-5555-555555555555","version":[1,0,0]}]}))
             info = zipfile.ZipInfo("link")
             info.create_system = 3
             info.external_attr = (0o120777 << 16)
@@ -72,3 +72,20 @@ class StageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mod.stage([archive1, archive2], target, [digest, digest])
             self.assertFalse(target.exists())
+
+class VerifiedLockTests(unittest.TestCase):
+    def test_verified_lock_happy_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            archive = root / "test.mcpack"
+            archive.write_bytes(make_pack("11111111-1111-1111-1111-111111111111"))
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            lock = root / "addons.lock.json"
+            lock.write_text(json.dumps({"schema_version": 1, "status": "verified", "addons": [{
+                "id": "x", "version": "1.0.0", "sha256": digest,
+                "behavior_pack_uuid": "11111111-1111-1111-1111-111111111111",
+                "resource_pack_uuid": None,
+                "behavior_pack_version": None, "resource_pack_version": None}]}))
+            target = root / "staged"
+            mod.stage([archive], target, [digest], lock)
+            self.assertTrue((target / "behavior_packs" / "11111111-1111-1111-1111-111111111111").is_dir())

@@ -22,7 +22,7 @@ mkdir -p "${fixture}/server/behavior_packs/vanilla" \
 server_dir="${fixture}/server"
 # shellcheck disable=SC1090
 eval "$(sed -n '/^is_vanilla_pack()/,/^}/p; /^list_custom_packs()/,/^}/p; /^count_world_packs()/,/^}/p' "${updater}")"
-found=$(list_custom_packs | sed "s|${fixture}/server/||" | sort | tr '\n' ' ')
+found=$(list_custom_packs | tr '\0' '\n' | sed "s|${fixture}/server/||" | sort | tr '\n' ' ')
 expected="behavior_packs/11111111-1111-1111-1111-111111111111 behavior_packs/Simmerfield_BP resource_packs/Reelbrook_RP "
 if [[ ${found} != "${expected}" ]]; then
   echo "custom pack detection mismatch: got '${found}'" >&2
