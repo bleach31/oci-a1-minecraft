@@ -63,7 +63,9 @@ def extract_pack(data):
                     path = path.relative_to(prefix)
                 except ValueError:
                     raise ValueError("file outside pack root")
-            if path.as_posix() == ".":\n                raise ValueError("invalid pack path")\n            if path.as_posix() in files:
+            if path.as_posix() == ".":
+                raise ValueError("invalid pack path")
+            if path.as_posix() in files:
                 raise ValueError("duplicate filename")
             files[path.as_posix()] = z.read(e)
         return kind, uid.lower(), version, files
