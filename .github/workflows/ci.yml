@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feature/bedrock-addons]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Unit, archive security and shell checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install static analysis tools
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Run project checks
+        run: bash tests/check.sh
+      - name: Compile addon tools
+        run: python3 -m py_compile scripts/stage-addons.py scripts/validate-addons.py scripts/prepare-addon-test.py
+      - name: Verify addon lock metadata
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+
+          data = json.loads(Path("config/addons.lock.json").read_text())
+          assert type(data["schema_version"]) is int and data["schema_version"] == 1
+          assert data["status"] in ("pending-archive-verification", "verified"), "Unknown lock status"
+          assert isinstance(data["addons"], list) and len(data["addons"]) == 2
+          uuid_pattern = r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
+
+          for addon in data["addons"]:
+              assert isinstance(addon["version"], str) and re.fullmatch(r"\d+\.\d+\.\d+", addon["version"]), "Lock version must be x.y.z"
+              assert isinstance(addon.get("source_url"), str) and addon["source_url"]
+              if data["status"] == "verified":
+                  sha = addon.get("sha256")
+                  assert isinstance(sha, str) and re.fullmatch(r"[0-9a-fA-F]{64}", sha), "Verified status requires SHA-256"
+                  assert addon.get("behavior_pack_uuid") or addon.get("resource_pack_uuid"), "Verified status requires pack UUIDs"
+                  for key, version_key in (("behavior_pack_uuid", "behavior_pack_version"), ("resource_pack_uuid", "resource_pack_version")):
+                      if addon.get(key):
+                          assert isinstance(addon[key], str) and re.fullmatch(uuid_pattern, addon[key]), "Verified status requires valid UUIDs"
+                          version = addon.get(version_key) or addon.get("version")
+                          assert re.fullmatch(r"\d+\.\d+\.\d+", str(version or "")), "Verified status requires pack versions (x.y.z)"
+              else:
+                  assert addon.get("sha256") is None, "Unexpected checksum: verify archive provenance"
+
+          if data["status"] == "verified":
+              uuids = [addon[key].lower() for addon in data["addons"]
+                       for key in ("behavior_pack_uuid", "resource_pack_uuid") if addon.get(key)]
+              hashes = [addon["sha256"].lower() for addon in data["addons"]]
+              assert len(uuids) == len(set(uuids)), "Duplicate pack UUID in verified lock"
+              assert len(hashes) == len(set(hashes)), "Duplicate SHA-256 in verified lock"
+          PY

@@ -17,6 +17,7 @@ if ! command -v box64 >/dev/null 2>&1; then
 fi
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=config/versions.env
 source "${repo_root}/config/versions.env"
 
 if [[ -z ${PUBLIC_IP:-} ]]; then

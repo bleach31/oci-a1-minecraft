@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "status": "verified",
+  "addons": [
+    {
+      "id": "simmerfield",
+      "name": "Simmerfield: Farming & Cooking",
+      "version": "1.3.2",
+      "project_id": 1763044,
+      "source_url": "https://www.curseforge.com/minecraft-bedrock/addons/simmerfield-farming-cooking",
+      "sha256": "a8795d0489569be30c5c6e5e97b1d264919459cfb9dc0e6bf8f3bdfcaa064700",
+      "behavior_pack_uuid": "4c817033-a6ea-453c-82b6-4bfca560d483",
+      "resource_pack_uuid": "7d315b99-c26f-455f-ade9-92107adaf4d8",
+      "behavior_pack_version": "1.3.2",
+      "resource_pack_version": "1.3.2"
+    },
+    {
+      "id": "reelbrook",
+      "name": "Reelbrook: Fishing & Aquariums",
+      "version": "1.0.1",
+      "project_id": 1777977,
+      "source_url": "https://www.curseforge.com/minecraft-bedrock/addons/reelbrook-fishing-aquariums",
+      "sha256": "7e873a5e6057e219f97cffde247b764e8c12ae1fb85d8fc511f3ddac805b33ae",
+      "behavior_pack_uuid": "04d445c3-2f0e-457c-9a1e-080eb5ef5793",
+      "resource_pack_uuid": "3a10e7ae-ffdc-48c0-9791-d39b91bdf92c",
+      "behavior_pack_version": "1.0.1",
+      "resource_pack_version": "1.0.1"
+    }
+  ]
+}

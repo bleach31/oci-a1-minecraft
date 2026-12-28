@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-
 systemctl is-active --quiet minecraft.service
 systemctl --no-pager --full status minecraft.service | sed -n '1,20p'
 

@@ -69,11 +69,26 @@ BDSは `minecraft-update.timer` で日次更新します。更新処理はMinecr
 
 OCIのVCN Security List/NSGとOSファイアウォールは別レイヤーです。両方を確認します。
 現行BDSは `transport=nethernet` のみプレイヤー接続をサポートします。旧版のRakNet用
-`19132/UDP` pingは現行BDSの疎通確認には使用しません。BDS 1.26.52.3の
-`server-udp-ports` parserは範囲mappingとカンマ区切りを正しく処理しないため、
-パブリックIPと各UDPポートのmappingを1行ずつ設定します。
+`19132/UDP` pingは現行BDSの疎通確認には使用しません。公開IPは `server-public-ip` に
+分離し、`server-udp-ports=32000-32015` のようにゲームプレイ用UDPポートを範囲で設定します。
 Switchから任意サーバーへ接続する方法はクライアント側の制約を受けるため、現行環境と
 同じ接続方式で最終確認します。
+
+### Minecraftサービスのネットワーク権限
+
+`minecraft.service` の `RestrictAddressFamilies` には、Unixソケット、IPv4、IPv6に加えて
+`AF_NETLINK` を指定します。BDSによるルートnetlinkソケットの作成が確認されています。
+ルートnetlinkはLinuxのネットワークインターフェースや経路情報の取得などに使われます。
+
+調査時、Doorエラー発生中に `AF_NETLINK` の作成が `EAFNOSUPPORT` で繰り返し拒否され、
+サーバーの状態取得は成功する一方、参加要求には応答がありませんでした。許可設定の追加と
+再起動後は短時間の観測で拒否が見られず、Androidから参加できました。再起動だけでも
+一時的に復旧したことがあるため、この拒否とDoorエラーの因果関係は引き続き確認が必要です。
+
+`systemctl cat minecraft.service` でユニットとドロップインを確認でき、
+`systemctl show minecraft.service -p RestrictAddressFamilies` でsystemdに読み込まれた値を
+確認できます。ドロップインの設定がユニットの値を変更する場合があります。設定変更は
+サービスを再起動した後のプロセスに反映されます。
 
 ## 監視
 
