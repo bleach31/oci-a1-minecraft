@@ -45,6 +45,17 @@ class BroadcastTemplateTests(unittest.TestCase):
         self.assertTrue(service["read_only"])
         self.assertEqual(service["cap_drop"], ["ALL"])
         self.assertEqual(service["security_opt"], ["no-new-privileges:true"])
+        # The native SQLite JDBC loader needs executable mappings, not privileges
+        # or a writable executable host mount. Keep ordinary /tmp non-executable.
+        self.assertEqual(service["tmpfs"], [
+            "/tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777",
+            "/run/mcxboxbroadcast-native:rw,exec,nosuid,nodev,size=64m,mode=0700,uid=1001,gid=1001",
+        ])
+        self.assertEqual(service["environment"], {
+            "JAVA_TOOL_OPTIONS": "-Dorg.sqlite.tmpdir=/run/mcxboxbroadcast-native",
+        })
+        self.assertNotIn("tmpfs", probe)
+        self.assertNotIn("environment", probe)
         self.assertEqual(service["restart"], "no")
         self.assertEqual(service["volumes"], [{
             "type": "bind", "source": "/var/lib/mcxboxbroadcast",

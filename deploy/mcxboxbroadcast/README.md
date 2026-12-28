@@ -115,6 +115,23 @@ printf 'Image user UID/GID: %s/%s\n' "$APP_UID" "$APP_GID"
 ```
 
 アーキテクチャ arm64、ユーザー app:app、作業ディレクトリ /opt/app/config を確認する。
+固定 Build 167 の app UID/GID は実測で 1001/1001。
+SQLite JDBC 3.50.2.0 は初期処理でネイティブライブラリを一時領域へ展開する。
+通常の /tmp は noexec のままとし、SQLite の `org.sqlite.tmpdir` のみ
+専用メモリ領域 /run/mcxboxbroadcast-native へ設定する。専用領域だけ exec とし、
+nosuid/nodev、0700、app 所有、64MiB 制限を維持する。ホストへの新規 bind mount、
+root 実行、privileged 化はしない。
+イメージ取得後の ARM64 実機では、次で未認証の SQLite 合成回帰を行える。
+本番 state/BDS はマウントせず、ネットワークも使用しない。
+古い noexec 環境で同じ native loader 失敗、新設定で実 player history DB 作成と
+専用領域からのライブラリマッピングに成功することを確認する。
+
+```bash
+sudo python3 tests/probe_mcxboxbroadcast_sqlite.py
+```
+
+[SQLite JDBC の一時領域指定実装 (3.50.2.0)](https://github.com/xerial/sqlite-jdbc/blob/3.50.2.0/src/main/java/org/sqlite/SQLiteJDBCLoader.java)
+
 UID/GID は 0 ではないこと。準備用コンテナは id だけを起動する。
 
 ```bash
