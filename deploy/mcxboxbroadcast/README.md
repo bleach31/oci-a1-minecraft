@@ -59,97 +59,41 @@ TLS 検証の無効化、公開 HTTP への転送、証明書の追加はしな�
 [公式 BDS 設定手順](https://learn.microsoft.com/ja-jp/minecraft/creator/documents/bedrockserver/getting-started?view=minecraft-bedrock-stable)
 に従い、無人の保守時間に `server.properties` の `allow-list=true` を永続化する。
 
-既存リストが空で、サーバー上で管理コマンドを使えない場合のファイル編集手順。
-これは初回用であり、リストが既に存在するなら上書きせず追加・照合する。
+既存リストが空、かつ許可設定が OFF の初回に限り、下記手順を使える。
+既存リストが非空なら上書きせず管理コマンド等で追加・照合する。
 
-1. OCI の SSH セッションで、Git 外の専用ディレクトリを作成する。
+```bash
+umask 077
+STAGE=$(mktemp -d "$HOME/minecraft-access.XXXXXX")
+nano "$STAGE/approved-tags.txt"
+# 正確なゲーマータグを1名1行。全既存利用者を確認。空行のみ無視、XUIDは推測しない。
+sudo python3 scripts/enable-private-access.py --tags "$STAGE/approved-tags.txt"
+```
 
-   ```bash
-   umask 077
-   STAGE=$(mktemp -d "$HOME/minecraft-access.XXXXXX")
-   printf '作業先: %s\n' "$STAGE"
-   nano "$STAGE/approved-tags.txt"
-   ```
+この確認は読み取り専用。空・重複・不正入力や既存設定の不一致は拒否する。
+管理者が全員のタグを確認し、全員が退出済みで、予定されたBDS更新と重ならない
+保守時間の場合のみ、以下を明示実行する。Broadcaster は先に停止しておく。
 
-   1行に1名の正確なタグを入力する。空行は無視する。XUID は記入しない
-   (未設定の場合、公式 BDS が一致する名前の加入時に補完する)。
-   次で正規のタグを全員分入力していることを手元で確認する。
+```bash
+sudo python3 scripts/enable-private-access.py --tags "$STAGE/approved-tags.txt" --apply --confirmed-idle
+```
 
-   ```bash
-   jq -Rn '[inputs | sub("\r$"; "") | select(length > 0) |
-     {name: ., ignoresPlayerLimit: false}]' \
-     < "$STAGE/approved-tags.txt" > "$STAGE/allowlist.next.json"
-   jq -e 'type == "array" and length > 0 and
-     all(.[]; .name | test("\\S") and (. == (gsub("^\\s+|\\s+$"; "")))) and
-     ((map(.name|ascii_downcase)|unique|length)==length)' \
-     "$STAGE/allowlist.next.json" >/dev/null
-   ```
+初回のみの手順。BDS 停止前と停止後に同じ設定・タグを確認し、停止後の原本2ファイルと
+事前のSHA-256/バイト内容/権限が一致しなければ書き込まない。完全なバックアップ
+（`/opt/minecraft/allowlist-before.*`、root専用）の2ファイルと `manifest.json` を
+確認後、まず非空許可リストを、次に許可設定の1行だけを同一ファイルシステムの
+原子的置換で反映して再起動する。ワールド名など他のバイトは変更しない。
+バックアップ前の異常では復元せず元のサービスを戻す。書込後の異常では完全な
+バックアップの両ファイルを復元してから再起動を試みる。復元不成立の場合や
+並行更新が検出された場合は強制実行せず、バックアップとサービス状態を確認する。
+電源断・強制終了時は自動復元は保証しない。完全な `manifest.json` の before SHA と
+原本2ファイルを照合してから、BDS と Broadcaster を停止した状態で管理者が復元する。
+旧設定が allow-list=false の場合は以前の公開状態に戻るため、Broadcaster は停止したままにする。
 
-2. その場で入力した一覧を確認する。特に既存プレイヤーに漏れがないこと。
-   既存リストが空であること、設定に重複行がないことを確認し、差分を別ファイルに作る。
-
-   ```bash
-   S=/opt/minecraft/server
-   sudo jq -e 'type == "array" and length == 0' "$S/allowlist.json" >/dev/null
-   sudo grep -xq 'online-mode=true' "$S/server.properties"
-   test "$(sudo grep -c '^online-mode=' "$S/server.properties")" = 1
-   sudo grep -xq 'allow-list=false' "$S/server.properties"
-   test "$(sudo grep -c '^allow-list=' "$S/server.properties")" = 1
-   sudo sed 's/^allow-list=false$/allow-list=true/' "$S/server.properties" \
-     > "$STAGE/server.properties.next"
-   sudo diff -u "$S/server.properties" "$STAGE/server.properties.next"
-   ```
-
-   差分は `allow-list=false` → `allow-list=true` だけであること（diff の終了 1 は差分あり）。
-   ワールド名など別の設定値は一切変更しない。
-   以降、すべてのプレイヤーが退出し、BDS 更新処理が実行中でない保守時間まで待つ。
-   未確認なら停止せず中止する。
-
-3. 合意済みの保守時間に BDS を停止、対象2ファイルだけバックアップする。
-   Broadcaster が既に稼働している場合は、先に後述の stop を実施する。
-
-   ```bash
-   sudo systemctl stop minecraft.service &&
-   test "$(sudo systemctl is-active minecraft.service)" = inactive &&
-   BACKUP=$(sudo mktemp -d /opt/minecraft/allowlist-before.XXXXXX) &&
-   sudo cp -a -- "$S/server.properties" "$S/allowlist.json" "$BACKUP/" &&
-   printf '復元用: %s\n' "$BACKUP"
-   ```
-
-   停止直前に設定が変わっていないことをもう一度確認する。
-   元の許可リストや設定が想定と異なる場合は上書きせず、元の BDS を再起動する。
-   2つのバックアップが正常に取得でき、次の検査がすべて成功する場合だけ反映する。
-
-   ```bash
-   test "$(sudo systemctl is-active minecraft.service)" = inactive &&
-   sudo test -f "$BACKUP/server.properties" && sudo test -f "$BACKUP/allowlist.json" &&
-   sudo jq -e 'type == "array" and length == 0' "$S/allowlist.json" >/dev/null &&
-   sudo grep -xq 'allow-list=false' "$S/server.properties" &&
-   sudo sed 's/^allow-list=false$/allow-list=true/' "$S/server.properties" |
-     cmp - "$STAGE/server.properties.next" &&
-   sudo cp -- "$STAGE/allowlist.next.json" "$S/allowlist.json" &&
-   sudo jq -e 'type=="array" and length > 0' "$S/allowlist.json" >/dev/null &&
-   sudo cmp "$STAGE/allowlist.next.json" "$S/allowlist.json" &&
-   sudo cp -- "$STAGE/server.properties.next" "$S/server.properties" &&
-   sudo cmp "$STAGE/server.properties.next" "$S/server.properties" &&
-   sudo systemctl start minecraft.service
-   ```
-
-   途中で失敗した場合はそこで停止。下記の復元手順を使用する。
-   起動後は `systemctl is-active minecraft.service`、既存監視、
-   親と子供を含む正規利用者の直接接続、管理下の未登録テストアカウントの拒否を確認する。
-   全員のアクセス確認が完了するまで Broadcaster の認証/起動をしない。
-
-   許可リスト切替をどうしても戻す場合に限り、管理者判断で次を実行する。
-   **旧設定が allow-list=false の場合は以前の公開状態に戻るため、Broadcaster は停止したままにする。**
-
-   ```bash
-   sudo python3 scripts/mcxboxbroadcast.py stop &&
-   sudo systemctl stop minecraft.service &&
-   test "$(sudo systemctl is-active minecraft.service)" = inactive &&
-   sudo cp -a -- "$BACKUP/server.properties" "$BACKUP/allowlist.json" "$S/" &&
-   sudo systemctl start minecraft.service
-   ```
+起動後は `systemctl is-active minecraft.service`、既存監視、
+正規利用者の直接接続、管理下の未登録テストアカウントの拒否を確認する。
+タグとバックアップは Git に含めない。初回の切替でのみ使用し、日常の招待は
+`/allowlist add <ゲーマータグ>` 等の管理操作で行う。
 
 ## 2. コンテナの準備 (Microsoft にログインする前)
 
@@ -189,9 +133,16 @@ Docker 管理権限のある利用者以外にアクセスを許可しない。
 
 ## 3. 認証・起動・停止
 
-**管理者が1の既存利用者の参加・未登録拒否を確認した場合だけ**次に進む。
+**通常運用は管理者が1の全既存利用者の参加・未登録拒否を確認した場合だけ**次に進む。
+本人限定の試験だけは、BDSの許可設定・非空リストと本人の直接接続が確認済みで、
+専用Xboxアカウントのフレンドが本人だけの場合に限り、login/startの
+`--confirmed-private-access` の代わりに `--confirmed-private-pilot` を明示指定できる。
+残りの利用者・未登録拒否については未検証の扱いのままとし、全件確認まで友達を招待しない。
 まず `check` で、BDS の稼働、on-disk 設定と許可リストの非空、HTTP capability、
-初回から安全な設定が固定されていることを確認する。
+初回から安全な設定が固定されていることを確認する。さらに、本サービスと同じ
+Compose bridge/host-gateway・固定イメージの認証不要な一時 probe で既存BDSの GET
+/v1/join のHTTP 200と7項目のJSON、host側とprotocol/versionの一致を照合する。
+probeはstateもワールドもマウントせず、応答内容は公開しない。
 ファイルの検査は「稼働中の BDS が実際にそのリストを適用したこと」までは証明しない。
 
 ```bash
@@ -217,8 +168,9 @@ sudo python3 scripts/mcxboxbroadcast.py status
 
 `start` は認証キャッシュを要求するが、有効性は保証しない。
 再認証が必要なら stop してから手元の端末で login を行う。
-初期検証中は自動再起動・常駐開始をしない (restart=no)。
-同一 Compose プロジェクト/サービスを使い、別の one-off Broadcaster を立てない。
+初期検証中は自動再起動を行わない (restart=no)、固定イメージを事前取得して pull_policy=never とする。
+同一 Compose プロジェクト/サービスを使い、別の one-off Broadcaster を立てない。稼働中の login は拒否する。
+変更操作は専用ロックで排他する。前面 login 中の終了はその端末で Ctrl+C。
 停止は次の一手で、state は削除しない。BDS・ワールドは変更しない。
 
 ```bash

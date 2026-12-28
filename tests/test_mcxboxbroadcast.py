@@ -19,7 +19,20 @@ class BroadcastTemplateTests(unittest.TestCase):
         # JSON is a YAML subset; use the standard library for offline CI.
         compose = json.loads((hub.DEPLOY / "compose.yaml").read_text())
         service = compose["services"]["broadcaster"]
-        self.assertEqual(list(compose["services"]), ["broadcaster"])
+        self.assertEqual(list(compose["services"]), ["broadcaster", "probe"])
+        probe = compose["services"]["probe"]
+        self.assertEqual(probe["image"], service["image"])
+        self.assertEqual(probe["extra_hosts"], service["extra_hosts"])
+        self.assertEqual(probe["profiles"], ["probe"])
+        self.assertEqual(probe["pull_policy"], "never")
+        self.assertNotIn("volumes", probe)
+        self.assertNotIn("ports", probe)
+        self.assertNotIn("network_mode", probe)
+        self.assertEqual(probe["entrypoint"][-1], "http://host.docker.internal:19132/v1/join")
+        self.assertIn("--max-time", probe["entrypoint"])
+        self.assertNotIn("--location", probe["entrypoint"])
+        self.assertEqual(probe["command"], [])
+        self.assertEqual(probe["logging"], {"driver": "none"})
         self.assertEqual(service["image"],
                          "ghcr.io/mcxboxbroadcast/standalone@sha256:"
                          "3ef95b8ce72e61755b5a14a137267987e2eb2a782dac06edcd550ed91e830e48")
@@ -147,11 +160,13 @@ class StateTests(unittest.TestCase):
 
 
 class ControlTests(unittest.TestCase):
+    @mock.patch.object(hub, "broadcaster_running", return_value=False)
     @mock.patch.object(hub, "check_access")
     @mock.patch.object(hub, "check_state")
-    @mock.patch.object(hub, "check_live")
+    @mock.patch.object(hub, "check_live", return_value=(1234, "synthetic"))
+    @mock.patch.object(hub, "check_bridge")
     @mock.patch.object(hub.subprocess, "run")
-    def test_guard_and_shared_service(self, run, live, state, access):
+    def test_guard_and_shared_service(self, run, bridge, live, state, access, running):
         for action in ("login", "start"):
             with self.assertRaises(ValueError):
                 hub.control(action)
@@ -161,13 +176,14 @@ class ControlTests(unittest.TestCase):
         hub.control("login", True)
         self.assertEqual(run.call_args_list, [
             mock.call(hub.COMPOSE + ["config", "--quiet"], check=True),
-            mock.call(hub.COMPOSE + ["up"], check=True),
+            mock.call(hub.COMPOSE + ["up", "broadcaster"], check=True),
         ])
         state.assert_called_with(hub.STATE, hub.DEPLOY / "config.example.yml", require_cache=False)
         live.assert_called_once()
+        bridge.assert_called_once_with((1234, "synthetic"))
         run.reset_mock()
         hub.control("start", True)
-        self.assertEqual(run.call_args_list[-1], mock.call(hub.COMPOSE + ["up", "-d"], check=True))
+        self.assertEqual(run.call_args_list[-1], mock.call(hub.COMPOSE + ["up", "-d", "broadcaster"], check=True))
         state.assert_called_with(hub.STATE, hub.DEPLOY / "config.example.yml", require_cache=True)
 
     @mock.patch.object(hub, "check_access", side_effect=ValueError("not private"))
@@ -179,13 +195,78 @@ class ControlTests(unittest.TestCase):
         hub.control("stop")
         run.assert_called_once_with(hub.COMPOSE + ["stop", "broadcaster"], check=True)
 
+    @mock.patch.object(hub, "broadcaster_running", return_value=False)
     @mock.patch.object(hub, "check_access", return_value=1)
     @mock.patch.object(hub, "check_state", side_effect=ValueError("unsafe state"))
     @mock.patch.object(hub.subprocess, "run")
-    def test_unsafe_state_cannot_login(self, run, state, access):
+    def test_unsafe_state_cannot_login(self, run, state, access, running):
         with self.assertRaises(ValueError):
             hub.control("login", True)
         run.assert_not_called()
+
+    @mock.patch.object(hub, "check_access", return_value=2)
+    @mock.patch.object(hub, "check_state")
+    @mock.patch.object(hub, "check_live", return_value=(1234, "synthetic"))
+    @mock.patch.object(hub, "check_bridge")
+    @mock.patch.object(hub.subprocess, "run")
+    def test_owner_pilot_still_checks_all_mechanical_gates(self, run, bridge, live, state, access):
+        hub.control("start", confirmed_private_pilot=True)
+        bridge.assert_called_once_with((1234, "synthetic"))
+        self.assertEqual(run.call_args_list[-1], mock.call(hub.COMPOSE + ["up", "-d", "broadcaster"], check=True))
+        with self.assertRaises(ValueError):
+            hub.control("start", True, True)
+
+    @mock.patch.object(hub, "broadcaster_running", return_value=True)
+    @mock.patch.object(hub, "check_access")
+    @mock.patch.object(hub.subprocess, "run")
+    def test_running_login_rejected_without_attach(self, run, access, running):
+        with self.assertRaises(ValueError):
+            hub.control("login", True)
+        run.assert_not_called()
+        access.assert_not_called()
+
+    @mock.patch.object(hub, "check_access", return_value=2)
+    @mock.patch.object(hub, "check_state")
+    @mock.patch.object(hub, "check_live", return_value=(1234, "synthetic"))
+    @mock.patch.object(hub, "check_bridge", side_effect=ValueError("bridge inaccessible"))
+    @mock.patch.object(hub.subprocess, "run")
+    def test_host_success_bridge_failure_never_starts(self, run, bridge, live, state, access):
+        with self.assertRaises(ValueError):
+            hub.control("start", True)
+        run.assert_called_once_with(hub.COMPOSE + ["config", "--quiet"], check=True)
+        bridge.assert_called_once_with((1234, "synthetic"))
+
+
+class ProbeTests(unittest.TestCase):
+    def setUp(self):
+        self.data = {"name": "Synthetic", "protocol": 1234, "version": "synthetic",
+                     "level": "World", "players": 0, "maxPlayers": 5, "gameType": 0}
+
+    @mock.patch.object(hub.subprocess, "run")
+    def test_bridge_accepts_only_matching_valid_capability(self, run):
+        run.return_value.stdout = json.dumps(self.data).encode() + b"\n200"
+        hub.check_bridge((1234, "synthetic"))
+        self.assertIn("probe", run.call_args.args[0])
+        for body, status in [
+            (json.dumps(self.data), b"302"), ("not JSON", b"200"),
+            (json.dumps(dict(self.data, protocol=999)), b"200"),
+            (json.dumps(dict(self.data, players=True)), b"200"),
+            (json.dumps(dict(self.data, maxPlayers=0)), b"200"),
+            ("{}", b"200"),
+        ]:
+            with self.subTest(body=body, status=status):
+                run.return_value.stdout = body.encode() + b"\n" + status
+                with self.assertRaises(ValueError):
+                    hub.check_bridge((1234, "synthetic"))
+
+    @mock.patch.object(hub.fcntl, "flock", side_effect=BlockingIOError)
+    @mock.patch.object(hub.os, "open")
+    @mock.patch.object(hub.os, "fdopen")
+    @mock.patch.object(hub, "control")
+    def test_concurrent_control_refused(self, control, fdopen, op, flock):
+        with self.assertRaises(ValueError):
+            hub.controlled_action("login", True)
+        control.assert_not_called()
 
 
 if __name__ == "__main__":
