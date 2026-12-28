@@ -163,7 +163,7 @@ class ControlTests(unittest.TestCase):
     @mock.patch.object(hub, "broadcaster_running", return_value=False)
     @mock.patch.object(hub, "check_access")
     @mock.patch.object(hub, "check_state")
-    @mock.patch.object(hub, "check_live", return_value=(1234, "synthetic"))
+    @mock.patch.object(hub, "check_live", return_value=(2259, "synthetic"))
     @mock.patch.object(hub, "check_bridge")
     @mock.patch.object(hub.subprocess, "run")
     def test_guard_and_shared_service(self, run, bridge, live, state, access, running):
@@ -180,7 +180,7 @@ class ControlTests(unittest.TestCase):
         ])
         state.assert_called_with(hub.STATE, hub.DEPLOY / "config.example.yml", require_cache=False)
         live.assert_called_once()
-        bridge.assert_called_once_with((1234, "synthetic"))
+        bridge.assert_called_once_with((2259, "synthetic"))
         run.reset_mock()
         hub.control("start", True)
         self.assertEqual(run.call_args_list[-1], mock.call(hub.COMPOSE + ["up", "-d", "broadcaster"], check=True))
@@ -206,12 +206,12 @@ class ControlTests(unittest.TestCase):
 
     @mock.patch.object(hub, "check_access", return_value=2)
     @mock.patch.object(hub, "check_state")
-    @mock.patch.object(hub, "check_live", return_value=(1234, "synthetic"))
+    @mock.patch.object(hub, "check_live", return_value=(2259, "synthetic"))
     @mock.patch.object(hub, "check_bridge")
     @mock.patch.object(hub.subprocess, "run")
     def test_owner_pilot_still_checks_all_mechanical_gates(self, run, bridge, live, state, access):
         hub.control("start", confirmed_private_pilot=True)
-        bridge.assert_called_once_with((1234, "synthetic"))
+        bridge.assert_called_once_with((2259, "synthetic"))
         self.assertEqual(run.call_args_list[-1], mock.call(hub.COMPOSE + ["up", "-d", "broadcaster"], check=True))
         with self.assertRaises(ValueError):
             hub.control("start", True, True)
@@ -227,25 +227,25 @@ class ControlTests(unittest.TestCase):
 
     @mock.patch.object(hub, "check_access", return_value=2)
     @mock.patch.object(hub, "check_state")
-    @mock.patch.object(hub, "check_live", return_value=(1234, "synthetic"))
+    @mock.patch.object(hub, "check_live", return_value=(2259, "synthetic"))
     @mock.patch.object(hub, "check_bridge", side_effect=ValueError("bridge inaccessible"))
     @mock.patch.object(hub.subprocess, "run")
     def test_host_success_bridge_failure_never_starts(self, run, bridge, live, state, access):
         with self.assertRaises(ValueError):
             hub.control("start", True)
         run.assert_called_once_with(hub.COMPOSE + ["config", "--quiet"], check=True)
-        bridge.assert_called_once_with((1234, "synthetic"))
+        bridge.assert_called_once_with((2259, "synthetic"))
 
 
 class ProbeTests(unittest.TestCase):
     def setUp(self):
-        self.data = {"name": "Synthetic", "protocol": 1234, "version": "synthetic",
+        self.data = {"name": "Synthetic", "protocol": 2259, "version": "synthetic",
                      "level": "World", "players": 0, "maxPlayers": 5, "gameType": 0}
 
     @mock.patch.object(hub.subprocess, "run")
     def test_bridge_accepts_only_matching_valid_capability(self, run):
         run.return_value.stdout = json.dumps(self.data).encode() + b"\n200"
-        hub.check_bridge((1234, "synthetic"))
+        hub.check_bridge((2259, "synthetic"))
         self.assertIn("probe", run.call_args.args[0])
         for body, status in [
             (json.dumps(self.data), b"302"), ("not JSON", b"200"),
@@ -257,7 +257,27 @@ class ProbeTests(unittest.TestCase):
             with self.subTest(body=body, status=status):
                 run.return_value.stdout = body.encode() + b"\n" + status
                 with self.assertRaises(ValueError):
-                    hub.check_bridge((1234, "synthetic"))
+                    hub.check_bridge((2259, "synthetic"))
+
+    @mock.patch.object(hub.subprocess, "run")
+    def test_running_argv_uses_repeated_status_flags(self, run):
+        run.return_value.stdout = b"synthetic-running-id"
+        self.assertTrue(hub.broadcaster_running())
+        run.assert_called_once_with(
+            hub.COMPOSE + ["ps", "-q", "--status", "running", "--status", "paused",
+                           "--status", "restarting", "broadcaster"],
+            check=True, stdout=hub.subprocess.PIPE)
+        run.return_value.stdout = b""
+        self.assertFalse(hub.broadcaster_running())
+
+    @mock.patch.object(hub.subprocess, "run")
+    @mock.patch.object(hub, "read_local_capability")
+    def test_pinned_protocol_mismatch_rejected(self, read, run):
+        read.return_value = dict(self.data, protocol=999)
+        with self.assertRaises(ValueError):
+            hub.check_live()
+        read.return_value = dict(self.data, protocol=2259)
+        self.assertEqual(hub.check_live(), (2259, "synthetic"))
 
     @mock.patch.object(hub.fcntl, "flock", side_effect=BlockingIOError)
     @mock.patch.object(hub.os, "open")

@@ -32,6 +32,7 @@ class InitialAccessTests(unittest.TestCase):
         self.service = self.enterContext(mock.patch.object(mod, "service_action"))
         self.enterContext(mock.patch.object(mod, "require_service"))
         self.enterContext(mock.patch.object(mod, "require_maintenance"))
+        self.live = self.enterContext(mock.patch.object(mod.hub, "read_local_capability", return_value={"players": 0}))
 
     def test_apply_verified_and_backup_exact(self):
         expected = mod.candidates(self.old, self.tags.read_bytes())
@@ -63,6 +64,17 @@ class InitialAccessTests(unittest.TestCase):
                 self.assertEqual(mod.snapshot(self.server), before)
                 self.service.assert_not_called()
                 self.assertFalse(list(self.root.glob("allowlist-before.*")))
+
+    def test_nonempty_or_unavailable_live_count_does_not_stop(self):
+        self.live.return_value = {"players": 1}
+        with self.assertRaises(ValueError):
+            mod.enable_initial(self.server, self.tags)
+        self.live.side_effect = OSError("synthetic capability unavailable")
+        with self.assertRaises(OSError):
+            mod.enable_initial(self.server, self.tags)
+        self.service.assert_not_called()
+        self.assertEqual(mod.snapshot(self.server), self.old)
+        self.assertFalse(list(self.root.glob("allowlist-before.*")))
 
     def test_tag_change_after_stop_prevents_all_writes(self):
         def during_stop(action):

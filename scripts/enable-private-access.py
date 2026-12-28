@@ -100,9 +100,7 @@ def require_service(state):
 def require_maintenance():
     if service_state("minecraft-update.service") not in ("inactive", "failed"):
         raise ValueError("BDS update is running; choose another maintenance window")
-    active = subprocess.run(hub.COMPOSE + ["ps", "-q", "--status", "running,paused,restarting",
-                                           "broadcaster"], check=True, stdout=subprocess.PIPE)
-    if active.stdout.strip():
+    if hub.broadcaster_running():
         raise ValueError("stop the broadcaster before changing BDS access")
 
 
@@ -118,6 +116,8 @@ def enable_initial(server, tag_path):
     require_maintenance()
     backup = None
     changed = False
+    if hub.read_local_capability()["players"] != 0:
+        raise ValueError("BDS still has connected players; no changes made")
     try:
         service_action("stop")
         require_service("inactive")

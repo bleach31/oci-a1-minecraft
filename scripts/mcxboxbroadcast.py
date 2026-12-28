@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy" / "mcxboxbroadcast"
 SERVER = Path("/opt/minecraft/server")
 STATE = Path("/var/lib/mcxboxbroadcast")
+# Measured from the pinned Build 167 ARM64 JAR (26.70).
+PINNED_PROTOCOL = 2259
 COMPOSE = ["docker", "--host", "unix:///var/run/docker.sock", "compose", "-p",
            "mcxboxbroadcast", "-f", str(DEPLOY / "compose.yaml")]
 
@@ -124,7 +126,7 @@ def capability(body):
             or data["protocol"] <= 0 or data["players"] < 0 or data["maxPlayers"] <= 0
             or data["gameType"] not in (0, 1, 2)):
         raise ValueError("invalid BDS NetherNet capability metadata")
-    return data["protocol"], data["version"]
+    return data
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -132,8 +134,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def check_live():
-    subprocess.run(["systemctl", "is-active", "--quiet", "minecraft.service"], check=True)
+def read_local_capability():
     # Read-only capability query to the existing local BDS.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open("http://127.0.0.1:19132/v1/join", timeout=5) as response:
@@ -142,19 +143,30 @@ def check_live():
         return capability(response.read(65537))
 
 
+def check_live():
+    subprocess.run(["systemctl", "is-active", "--quiet", "minecraft.service"], check=True)
+    data = read_local_capability()
+    if data["protocol"] != PINNED_PROTOCOL:
+        raise ValueError("BDS protocol does not match the pinned broadcaster build")
+    return data["protocol"], data["version"]
+
+
 def check_bridge(expected):
     # Same Compose network/host-gateway mapping, but no state/credentials mount.
     result = subprocess.run(COMPOSE + ["run", "--rm", "--no-deps", "-T", "probe"],
                             check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=30)
     body, _, code = result.stdout.rpartition(b"\n")
-    if code.strip() != b"200" or capability(body) != expected:
+    if code.strip() != b"200":
+        raise ValueError("bridge BDS capability query failed")
+    data = capability(body)
+    if (data["protocol"], data["version"]) != expected:
         raise ValueError("bridge BDS capability does not match the local server")
 
 
 def broadcaster_running():
-    result = subprocess.run(COMPOSE + ["ps", "-q", "--status", "running,paused,restarting",
-                                       "broadcaster"], check=True, stdout=subprocess.PIPE)
+    result = subprocess.run(COMPOSE + ["ps", "-q", "--status", "running", "--status", "paused",
+                                       "--status", "restarting", "broadcaster"], check=True, stdout=subprocess.PIPE)
     return bool(result.stdout.strip())
 
 

@@ -73,6 +73,7 @@ sudo python3 scripts/enable-private-access.py --tags "$STAGE/approved-tags.txt"
 この確認は読み取り専用。空・重複・不正入力や既存設定の不一致は拒否する。
 管理者が全員のタグを確認し、全員が退出済みで、予定されたBDS更新と重ならない
 保守時間の場合のみ、以下を明示実行する。Broadcaster は先に停止しておく。
+停止直前にもBDSのcapabilityからplayers=0を実測し、0人でない場合や取得不能は停止しない。
 
 ```bash
 sudo python3 scripts/enable-private-access.py --tags "$STAGE/approved-tags.txt" --apply --confirmed-idle
@@ -142,7 +143,8 @@ Docker 管理権限のある利用者以外にアクセスを許可しない。
 初回から安全な設定が固定されていることを確認する。さらに、本サービスと同じ
 Compose bridge/host-gateway・固定イメージの認証不要な一時 probe で既存BDSの GET
 /v1/join のHTTP 200と7項目のJSON、host側とprotocol/versionの一致を照合する。
-probeはstateもワールドもマウントせず、応答内容は公開しない。
+probeはstateもワールドもマウントせず、応答内容は公開しない。固定Build 167の
+実測protocol=2259と異なる場合は起動を拒否する（version文字列の前方一致で判断しない）。
 ファイルの検査は「稼働中の BDS が実際にそのリストを適用したこと」までは証明しない。
 
 ```bash
