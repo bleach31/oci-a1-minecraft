@@ -160,13 +160,14 @@ class StateTests(unittest.TestCase):
 
 
 class ControlTests(unittest.TestCase):
+    @mock.patch.object(hub, "foreground_login")
     @mock.patch.object(hub, "broadcaster_running", return_value=False)
     @mock.patch.object(hub, "check_access")
     @mock.patch.object(hub, "check_state")
     @mock.patch.object(hub, "check_live", return_value=(2259, "synthetic"))
     @mock.patch.object(hub, "check_bridge")
     @mock.patch.object(hub.subprocess, "run")
-    def test_guard_and_shared_service(self, run, bridge, live, state, access, running):
+    def test_guard_and_shared_service(self, run, bridge, live, state, access, running, foreground):
         for action in ("login", "start"):
             with self.assertRaises(ValueError):
                 hub.control(action)
@@ -174,10 +175,8 @@ class ControlTests(unittest.TestCase):
         access.assert_not_called()
         access.return_value = 2
         hub.control("login", True)
-        self.assertEqual(run.call_args_list, [
-            mock.call(hub.COMPOSE + ["config", "--quiet"], check=True),
-            mock.call(hub.COMPOSE + ["up", "broadcaster"], check=True),
-        ])
+        run.assert_called_once_with(hub.COMPOSE + ["config", "--quiet"], check=True)
+        foreground.assert_called_once_with()
         state.assert_called_with(hub.STATE, hub.DEPLOY / "config.example.yml", require_cache=False)
         live.assert_called_once()
         bridge.assert_called_once_with((2259, "synthetic"))
@@ -287,6 +286,60 @@ class ProbeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             hub.controlled_action("login", True)
         control.assert_not_called()
+
+
+class ForegroundTests(unittest.TestCase):
+    def setUp(self):
+        self.popen = self.enterContext(mock.patch.object(hub.subprocess, "Popen"))
+        self.process = self.popen.return_value
+        self.process.wait.return_value = 0
+        self.process.poll.return_value = 0
+        self.run = self.enterContext(mock.patch.object(hub.subprocess, "run"))
+        self.running = self.enterContext(mock.patch.object(hub, "broadcaster_running", return_value=False))
+
+    def assert_cleanup(self):
+        self.run.assert_called_once_with(hub.COMPOSE + ["stop", "broadcaster"], check=True)
+        self.running.assert_called_once_with()
+
+    def test_normal_foreground_exit_is_stopped_and_verified(self):
+        hub.foreground_login()
+        self.popen.assert_called_once_with(hub.COMPOSE + ["up", "broadcaster"])
+        self.assert_cleanup()
+
+    def test_cli_failure_is_stopped_and_verified(self):
+        self.process.wait.return_value = 3
+        with self.assertRaises(hub.subprocess.CalledProcessError):
+            hub.foreground_login()
+        self.assert_cleanup()
+
+    def test_interrupted_login_ends_cli_before_stop(self):
+        sequence = []
+        def wait(**kwargs):
+            if not kwargs:
+                raise KeyboardInterrupt
+            sequence.append("wait for CLI")
+            return 0
+        self.process.wait.side_effect = wait
+        self.process.poll.return_value = None
+        self.process.terminate.side_effect = lambda: sequence.append("terminate CLI")
+        self.run.side_effect = lambda *_a, **_kw: sequence.append("stop service")
+        self.running.side_effect = lambda: sequence.append("verify stopped") or False
+        hub.foreground_login()
+        self.assertEqual(sequence, ["terminate CLI", "wait for CLI", "stop service", "verify stopped"])
+        self.assert_cleanup()
+
+    def test_launch_failure_does_not_stop_another_service(self):
+        self.popen.side_effect = FileNotFoundError
+        with self.assertRaises(FileNotFoundError):
+            hub.foreground_login()
+        self.run.assert_not_called()
+        self.running.assert_not_called()
+
+    def test_cleanup_that_leaves_service_running_is_not_success(self):
+        self.running.return_value = True
+        with self.assertRaisesRegex(ValueError, "still running"):
+            hub.foreground_login()
+        self.assert_cleanup()
 
 
 if __name__ == "__main__":

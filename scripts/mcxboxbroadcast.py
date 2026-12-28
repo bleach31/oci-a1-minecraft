@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import fcntl
 import json
 import os
+import signal
 from pathlib import Path
 import stat
 import subprocess
@@ -170,6 +171,46 @@ def broadcaster_running():
     return bool(result.stdout.strip())
 
 
+def foreground_login():
+    # The caller has already rejected an existing service and holds the
+    # operation lock. If Popen itself fails, do not stop anything.
+    argv = COMPOSE + ["up", "broadcaster"]
+    process = subprocess.Popen(argv)
+    interrupted = False
+    try:
+        code = process.wait()
+        if code:
+            raise subprocess.CalledProcessError(code, argv)
+    except KeyboardInterrupt:
+        interrupted = True
+    finally:
+        # Ctrl+C may interrupt the Compose CLI before its container is stopped.
+        # End the CLI first, then explicitly stop ONLY our service, and recheck.
+        # Repeated Ctrl+C during this short cleanup must not leave it running.
+        previous = {sig: signal.signal(sig, signal.SIG_IGN)
+                    for sig in (signal.SIGINT, signal.SIGTERM)}
+        try:
+            try:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+            finally:
+                try:
+                    subprocess.run(COMPOSE + ["stop", "broadcaster"], check=True)
+                finally:
+                    if broadcaster_running():
+                        raise ValueError("foreground login ended but broadcaster is still running; stop it explicitly")
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+    if interrupted:
+        print("Foreground login interrupted; broadcaster stop verified.", flush=True)
+
+
 def control(action, confirmed_private_access=False, confirmed_private_pilot=False):
     if confirmed_private_access and confirmed_private_pilot:
         raise ValueError("choose full confirmation or limited owner pilot")
@@ -188,7 +229,7 @@ def control(action, confirmed_private_access=False, confirmed_private_pilot=Fals
             print("Owner-only pilot: other approved joins and unauthorized denial not yet verified; do not add friends.", flush=True)
     if action == "login":
         # The same service/container as start; no one-off second session.
-        subprocess.run(COMPOSE + ["up", "broadcaster"], check=True)
+        foreground_login()
     elif action == "start":
         subprocess.run(COMPOSE + ["up", "-d", "broadcaster"], check=True)
     elif action == "stop":
@@ -229,9 +270,14 @@ def main():
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error("run with sudo (BDS settings and Docker access)")
+    def interrupted(*_):
+        raise KeyboardInterrupt
+
+    if args.action == "login":
+        signal.signal(signal.SIGTERM, interrupted)
     try:
         controlled_action(args.action, args.confirmed_private_access, args.confirmed_private_pilot)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
         # Never display allowlist contents, tokens, or raw capabilities.
         if isinstance(exc, (json.JSONDecodeError, UnicodeError)):
             print("Broadcaster control failed: malformed configuration", file=sys.stderr)

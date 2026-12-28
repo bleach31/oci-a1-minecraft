@@ -160,7 +160,9 @@ sudo python3 scripts/mcxboxbroadcast.py check
 sudo python3 scripts/mcxboxbroadcast.py login --confirmed-private-access
 ```
 
-認証と Xbox セッションの作成が成功したら Ctrl+C で停止する。
+認証と Xbox セッションの作成が成功したら Ctrl+C で停止する。CLI終了後も残留を
+防ぐため、ラッパーは当該サービスの停止と稼働なしを再確認する。停止失敗時は
+エラーとして扱い、状況を確認してから次に進む。
 この操作では BDS は停止しない。次に同じ state、同じ Compose サービスを起動する。
 
 ```bash
