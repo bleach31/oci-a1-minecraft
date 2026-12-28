@@ -1,0 +1,42 @@
+{
+  "services": {
+    "broadcaster": {
+      "image": "ghcr.io/mcxboxbroadcast/standalone@sha256:3ef95b8ce72e61755b5a14a137267987e2eb2a782dac06edcd550ed91e830e48",
+      "platform": "linux/arm64",
+      "container_name": "mcxboxbroadcast",
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ],
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "tmpfs": [
+        "/tmp:rw,nosuid,nodev,size=256m,mode=1777"
+      ],
+      "stdin_open": true,
+      "tty": true,
+      "restart": "no",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/var/lib/mcxboxbroadcast",
+          "target": "/opt/app/config",
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "logging": {
+        "driver": "local",
+        "options": {
+          "max-size": "5m",
+          "max-file": "2"
+        }
+      }
+    }
+  }
+}

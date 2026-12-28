@@ -10,3 +10,10 @@ __pycache__/
 
 /addon-archives/*
 !/addon-archives/.gitkeep
+
+# Broadcaster state and real player data must live outside the checkout.
+/deploy/mcxboxbroadcast/config.yml
+/deploy/mcxboxbroadcast/cache/
+/deploy/mcxboxbroadcast/state/
+/deploy/mcxboxbroadcast/approved-tags.txt
+/deploy/mcxboxbroadcast/allowlist.next.json

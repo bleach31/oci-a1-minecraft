@@ -1,0 +1,29 @@
+{
+  "config-version": 9,
+  "session": {
+    "remote-address": "host.docker.internal",
+    "remote-port": "19132",
+    "query-server": true,
+    "config-fallback": false,
+    "allow-ipv6": false,
+    "session-info": {
+      "host-name": "Minecraft",
+      "world-name": "Minecraft",
+      "game-mode": "Survival",
+      "players": 0,
+      "max-players": 5
+    }
+  },
+  "friend-sync": {
+    "auto-friend": false,
+    "initial-invite": false,
+    "expiry": {
+      "enabled": false
+    }
+  },
+  "notifications": {
+    "enabled": false
+  },
+  "debug-mode": false,
+  "suppress-session-update-message": true
+}
