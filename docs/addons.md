@@ -48,6 +48,11 @@ python3 scripts/validate-addons.py ./addon-staging
 
 出力先は**新規ディレクトリ限定**。既存ディレクトリを上書きしない。SHA-256が合わない場合やZipの危険なパス、重複UUID、不正manifestを検出した場合は中止する。これらはファイル構造の検査であり、ゲーム内の互換性確認ではない。
 
+[Minecraft公式の協調アドオン指針](https://learn.microsoft.com/en-us/minecraft/creator/documents/practices/guidelinesforbuildingcooperativeaddons)
+に従い、BP/RP各1個が互いだけを正しいUUID・versionで要求する場合は一組として許容する。
+Script APIモジュールの依存はパック間依存に含めない。自己参照、欠落、version不一致、同種パック間の循環、
+3個以上の循環、相互ペアから別パックへの追加依存も引き続き拒否する。配布物のmanifestは変更しない。
+
 **重要**: 本スクリプトは本番ワールドへの反映、サーバー停止、バックアップ、復元を実施しない。既存ワールドへの直接コピーは禁止。展開後はコピーしたテストワールドで手動検証する。
 
 ## オフライン・テストサーバーの作成
