@@ -122,3 +122,7 @@ sudo ./scripts/enable-monitor-domain.sh example.duckdns.org
 Simmerfield と Reelbrook の検証・運用手順は [docs/addons.md](docs/addons.md) を参照。
 展開済みのパックは `python3 scripts/validate-addons.py /path/to/staging` で検査できる。
 検査のみではサーバーやワールドは変更されない。
+
+## ゲームルール
+
+子供向けサーバーのゲームルール・適用・確認手順は [docs/game-rules.md](docs/game-rules.md) を参照。
