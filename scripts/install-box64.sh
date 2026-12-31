@@ -26,10 +26,10 @@ git clone --branch "${BOX64_VERSION}" --depth 1 \
 cmake -S "${source_dir}" -B "${source_dir}/build" \
   -DARM_DYNAREC=ON \
   -DCMAKE_BUILD_TYPE=Release
-cmake --build "${source_dir}/build" --parallel "$(nproc)"
-cmake --install "${source_dir}/build"
-
-box64 -v
+cmake --build "${source_dir}/build" --target box64 --parallel "$(nproc)"
+binary="/opt/minecraft/box64-${BOX64_VERSION#v}/box64"
+install -Dm0755 "${source_dir}/build/box64" "${binary}"
+"${binary}" -v
 install -d -m 0755 /opt/minecraft
 {
   printf 'box64_version=%s\n' "${BOX64_VERSION}"

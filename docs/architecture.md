@@ -36,7 +36,7 @@ Box64は完全なネイティブ実行ではありません。x86_64命令をARM
 
 | パス | 用途 |
 | --- | --- |
-| `/usr/local/bin/box64` | Box64実行ファイル |
+| `/opt/minecraft/box64-0.4.6/box64` | Box64実行ファイル |
 | `/opt/minecraft/server` | BDS、設定、ワールド |
 | `/var/cache/minecraft-box64` | Box64 DynaCache |
 | `/etc/systemd/system/minecraft.service` | サービス定義 |
@@ -102,3 +102,32 @@ ntfy送信は別スレッドで行い、通知先障害が収集とWeb応答を�
 監視サービスはjournal全量走査を避け、参加関連ログ、systemd状態、プロセス資源を
 定期取得します。証明書はcertbot timer、BDSはminecraft-update timerで更新します。
 どちらも更新後のサービス状態とjournalを確認します。
+
+## 2026-12-31  2人目の同期停止に対する試験設定
+
+BDS 1.26.71.1、NetherNet、ARM64。Box64 v0.4.6 (585183f) を
+Minecraft 専用にビルドし、DYNAREC=1、BIGBLOCK=0 を維持して
+BOX64_DYNAREC_STRONGMEM=2 を追加した。新規構築は README の順に
+install-box64.sh、BDS 導入、install-service.sh を実行する。
+
+同じ順で約2分差で2人が参加し、互いの動き、投げたアイテム、ブロック操作を確認した。
+旧版 v0.4.4 では2人目の参加完了から約70秒後、2人目への UDP 送信が
+約12 KB/s から約0.63 KB/s に急減し、40秒間の全433パケットが96バイト以下だった。
+新版では最初の10秒を除く302秒で先発・後発への送信は平均約9.6、10.0 KB/s。
+両者とも同じ急減は観測されず、参加約2分半で双方の表示が正常との報告があった。
+設定単独の比較は未実施。再起動の影響もあり、原因と長期的な解消は未確定。
+
+### 稼働環境と切り戻し
+
+当日の既存ホストは旧バイナリを /usr/local/bin/box64 に残し、
+/etc/systemd/system/minecraft.service.d/ の 60-strongmem.conf と
+70-box64-046.conf で環境変数と ExecStart を上書きした。
+リポジトリの新しい unit には両方を直接反映している。
+移行時は重複する上記2ファイルを退避し、50-af-netlink.conf は維持する。
+
+旧 unit のままなら上記2ファイルを退避すると旧構成に戻る。
+新 unit 導入済みなら旧バイナリを確認し、変更前の unit と更新スクリプト
+（3ef666d 時点）も復元する。いずれも無人時に systemctl daemon-reload 後、
+Minecraft を停止し、TCP 19132 の TIME_WAIT 解消を待って起動する。
+systemctl cat minecraft、実プロセスの exe と環境変数、起動ログの
+Server started を確認し、同じ順序で再試験する。
