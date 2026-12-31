@@ -5,6 +5,7 @@ No network access, host configuration changes, or live-world writes.
 """
 import argparse
 import hashlib
+import importlib.util
 import io
 import json
 import pathlib
@@ -272,19 +273,13 @@ def stage(archives, target, hashes, lock=None):
                     or dep_version != versions[dep]):
                 raise ValueError(f"pack {uid} requires {dep} version {dep_version}, staged {versions[dep]}")
     graph = {uid: [d for d, _ in deps] for _, uid, _, _, deps, _, _ in packs}
-    visiting, done = set(), set()
-    def visit(node):
-        if node in done:
-            return
-        if node in visiting:
-            raise ValueError(f"dependency cycle involving pack {node}")
-        visiting.add(node)
-        for dep in graph.get(node, []):
-            visit(dep)
-        visiting.discard(node)
-        done.add(node)
-    for uid in graph:
-        visit(uid)
+    # Share the same dependency policy as validation of unpacked packs.
+    # Load the adjacent script by path, like prepare-addon-test.py, so CLI
+    # and importlib-based callers are independent of their working directory.
+    spec = importlib.util.spec_from_file_location("validate_addons", pathlib.Path(__file__).with_name("validate-addons.py"))
+    validator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(validator)
+    validator.dependency_order(graph, {uid: kind for kind, uid, *_ in packs})
     if lock is not None:
         check_lock(lock, packs, hashes)
     target.mkdir(parents=True)

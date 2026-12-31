@@ -20,6 +20,43 @@ def strict_loads(text):
         raise ValueError(f"invalid JSON constant: {name}")
     return json.loads(text, object_pairs_hook=no_dup, parse_constant=no_const)
 
+def dependency_order(graph, kinds):
+    """Order packs after UUID, version and self-reference checks.
+
+    Minecraft's cooperative add-on guidelines require companion behavior
+    and resource packs to depend on each other. Only an exclusive pair of
+    opposite kinds is allowed: each has exactly one pack-UUID dependency,
+    on its companion. Native script-module dependencies are not graph edges.
+    A pair is one terminal dependency group, not a general cycle exemption.
+    """
+    visiting, done = set(), set()
+    order = []
+    def visit(node):
+        if node in done:
+            return
+        if node in visiting:
+            raise ValueError(f"dependency cycle involving pack {node}")
+        deps = graph[node]
+        if len(deps) == 1:
+            companion = deps[0]
+            if (companion != node and graph.get(companion) == [node]
+                    and {kinds[node], kinds[companion]} == {"behavior_packs", "resource_packs"}):
+                # Group the pair together before any packs depending on it,
+                # with deterministic resource-then-behavior ordering.
+                pair = sorted((node, companion), key=lambda uid: kinds[uid] != "resource_packs")
+                order.extend(pair)
+                done.update(pair)
+                return
+        visiting.add(node)
+        for dep in deps:
+            visit(dep)
+        visiting.remove(node)
+        done.add(node)
+        order.append(node)
+    for uid in graph:
+        visit(uid)
+    return order
+
 def inspect(root: pathlib.Path):
     if root.is_dir():
         for entry in root.iterdir():
@@ -136,21 +173,7 @@ def inspect(root: pathlib.Path):
                     or dep_version != versions[dep]):
                 raise ValueError(f"pack {uid} requires {dep} version {dep_version}, found {versions[dep]}")
     graph = {u: [d for d, _ in deps] for _, u, _, _, deps, _ in found}
-    visiting, done = set(), set()
-    order = []
-    def visit_order(node):
-        if node in done:
-            return
-        visiting.add(node)
-        for dep in graph.get(node, []):
-            if dep in visiting:
-                raise ValueError(f"dependency cycle involving pack {dep}")
-            visit_order(dep)
-        visiting.discard(node)
-        done.add(node)
-        order.append(node)
-    for uid in graph:
-        visit_order(uid)
+    order = dependency_order(graph, {u: k for k, u, *_ in found})
     all_module_uuids = [m for *_, mods in found for m in mods]
     if len(all_module_uuids) != len(set(all_module_uuids)):
         raise ValueError("duplicate module UUID")
