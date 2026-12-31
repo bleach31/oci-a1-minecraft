@@ -12,7 +12,8 @@ Environment=LD_LIBRARY_PATH=.
 Environment=BOX64_DYNAREC=1
 Environment=BOX64_DYNACACHE_FOLDER=/var/cache/minecraft-box64
 Environment=BOX64_DYNAREC_BIGBLOCK=0
-ExecStart=/usr/local/bin/box64 /opt/minecraft/server/bedrock_server
+Environment=BOX64_DYNAREC_STRONGMEM=2
+ExecStart=/opt/minecraft/box64-0.4.6/box64 /opt/minecraft/server/bedrock_server
 ExecStartPost=/usr/local/sbin/check-minecraft-bedrock-listener
 Restart=on-failure
 RestartSec=10s

@@ -7,7 +7,7 @@ if [[ ${EUID} -ne 0 ]]; then
 fi
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-test -x /usr/local/bin/box64
+test -x /opt/minecraft/box64-0.4.6/box64
 test -x /opt/minecraft/server/bedrock_server
 id minecraft >/dev/null
 

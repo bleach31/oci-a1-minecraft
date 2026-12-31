@@ -22,6 +22,14 @@ if grep -q '^server-udp-ports=[0-9].*:' "${rendered_properties}"; then
   echo "server-udp-ports must not contain an address or port mapping" >&2
   exit 1
 fi
+# shellcheck source=config/versions.env
+source "${repo_root}/config/versions.env"
+box64_path="/opt/minecraft/box64-${BOX64_VERSION#v}/box64"
+grep -Fxq "ExecStart=${box64_path} /opt/minecraft/server/bedrock_server" "${repo_root}/systemd/minecraft.service"
+for script in install-service.sh update-bedrock.sh; do
+  grep -Fxq "test -x ${box64_path}" "${repo_root}/scripts/${script}"
+done
+grep -Fxq 'Environment=BOX64_DYNAREC_STRONGMEM=2' "${repo_root}/systemd/minecraft.service"
 grep -Fq 'BOX64_DYNAREC_BIGBLOCK=0' "${repo_root}/systemd/minecraft.service"
 grep -Fq 'ExecStartPost=/usr/local/sbin/check-minecraft-bedrock-listener' \
   "${repo_root}/systemd/minecraft.service"
