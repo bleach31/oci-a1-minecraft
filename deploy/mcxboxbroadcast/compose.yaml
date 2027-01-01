@@ -1,0 +1,90 @@
+{
+  "services": {
+    "broadcaster": {
+      "image": "ghcr.io/mcxboxbroadcast/standalone@sha256:3ef95b8ce72e61755b5a14a137267987e2eb2a782dac06edcd550ed91e830e48",
+      "platform": "linux/arm64",
+      "container_name": "mcxboxbroadcast",
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ],
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "tmpfs": [
+        "/tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777",
+        "/run/mcxboxbroadcast-native:rw,exec,nosuid,nodev,size=64m,mode=0700,uid=1001,gid=1001"
+      ],
+      "stdin_open": true,
+      "tty": true,
+      "restart": "no",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/var/lib/mcxboxbroadcast",
+          "target": "/opt/app/config",
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "logging": {
+        "driver": "local",
+        "options": {
+          "max-size": "5m",
+          "max-file": "2"
+        }
+      },
+      "pull_policy": "never",
+      "environment": {
+        "JAVA_TOOL_OPTIONS": "-Dorg.sqlite.tmpdir=/run/mcxboxbroadcast-native"
+      }
+    },
+    "probe": {
+      "image": "ghcr.io/mcxboxbroadcast/standalone@sha256:3ef95b8ce72e61755b5a14a137267987e2eb2a782dac06edcd550ed91e830e48",
+      "platform": "linux/arm64",
+      "pull_policy": "never",
+      "profiles": [
+        "probe"
+      ],
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ],
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "restart": "no",
+      "entrypoint": [
+        "curl",
+        "-q",
+        "--noproxy",
+        "*",
+        "--proto",
+        "=http",
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--connect-timeout",
+        "3",
+        "--max-time",
+        "5",
+        "--max-filesize",
+        "65536",
+        "--write-out",
+        "\\n%{http_code}",
+        "http://host.docker.internal:19132/v1/join"
+      ],
+      "command": [],
+      "logging": {
+        "driver": "none"
+      }
+    }
+  }
+}

@@ -105,6 +105,11 @@ sudo ./scripts/enable-monitor-domain.sh example.duckdns.org
 
 証明書はcertbot timerで自動更新され、更新成功時にnginxを再読込します。
 
+## Nintendo Switch のフレンド参加口
+
+既存 BDS に MCXboxBroadcast を追加する手順は [deploy/mcxboxbroadcast/README.md](deploy/mcxboxbroadcast/README.md) を参照してください。
+別コンテナ・参加許可リスト必須・新規ポート公開なし。
+
 ## 開発時の検証
 
 ```bash
